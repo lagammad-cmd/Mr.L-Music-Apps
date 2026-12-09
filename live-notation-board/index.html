@@ -170,17 +170,26 @@ button.chip.code:hover{border-color:var(--ink)}
 .chip.spot{background:var(--accent);color:#fff;border-color:var(--accent)}
 body.present .top,body.present #teacherRow,body.present #optRows,body.present #answersCard,body.present #compareCard,body.present #demoNote,body.present #issues,body.present .savebar,body.present #zoomHint,body.present #btnMidi{display:none!important}
 body.present main{max-width:none;padding-top:10px}
+
+/* ── Schoology assessments: some controls only make sense in one mode ── */
+body:not(.lti) .lti-only{display:none!important}
+body.lti .no-lti{display:none!important}
+.grade{display:inline-flex;align-items:center;gap:6px;font-weight:700;background:var(--surf);border-radius:999px;padding:3px 4px 3px 12px;border:1px solid var(--line2)}
+.grade input{width:4.2em;font-weight:700;font-size:.95rem;border:1px solid var(--line2);border-radius:8px;padding:5px 6px;text-align:right}
+.grade .btn{padding:6px 14px}
+.ans .st.graded{color:var(--accent)}
+.opts input[type=number]{width:4.5em;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Nov 15b</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 8 · Schoology</span></div>
   <div class="spacer"></div>
-  <span class="chip timer hide" id="timerChip" role="timer"></span>
-  <button type="button" class="chip spot hide" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
+  <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
+  <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
   <span class="chip hide" id="rolePill"></span>
-  <button type="button" class="chip code hide" id="codePill" title="Show the join code and QR code"></button>
-  <button type="button" class="ghost hide" id="btnLeave">Leave</button>
+  <button type="button" class="chip code hide no-lti" id="codePill" title="Show the join code and QR code"></button>
+  <button type="button" class="ghost hide no-lti" id="btnLeave">Leave</button>
 </header>
 
 <main>
@@ -284,8 +293,8 @@ body.present main{max-width:none;padding-top:10px}
       <button type="button" class="ghost" id="btnOptions" aria-expanded="true">Options</button>
       <button type="button" class="ghost" id="btnLibrary">Library</button>
       <button type="button" class="ghost" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
-      <button type="button" class="ghost" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
-      <label class="chk"><input type="checkbox" id="autoSend"> Send as I write</label>
+      <button type="button" class="ghost no-lti" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
+      <label class="chk no-lti"><input type="checkbox" id="autoSend"> Send as I write</label>
       <button type="button" class="btn btn-go" id="btnSend">Send to class</button>
     </div>
     <div id="optRows">
@@ -309,8 +318,9 @@ body.present main{max-width:none;padding-top:10px}
       </div>
       <div class="rowbar opts" id="classRow">
         <span class="olbl">Class</span>
-        <select id="timerSel" aria-label="Timer length"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
-        <button type="button" class="btn" id="btnTimer">Start timer</button>
+        <select id="timerSel" class="no-lti" aria-label="Timer length"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
+        <button type="button" class="btn no-lti" id="btnTimer">Start timer</button>
+        <label class="chk lti-only" title="What a perfect score is worth. Schoology scales it to the points you set on the material.">Out of <input type="number" id="maxIn" min="1" max="1000" step="1" value="10"> points</label>
         <button type="button" class="btn" id="btnFreeze" aria-pressed="false">Freeze answers</button>
         <label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
         <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
@@ -339,7 +349,9 @@ body.present main{max-width:none;padding-top:10px}
       <span class="vbtns">
         <button type="button" class="btn t-only" id="btnPrev" aria-label="Previous answer">←</button>
         <button type="button" class="btn t-only" id="btnNext" aria-label="Next answer">→</button>
-        <button type="button" class="btn hide" id="btnSpot">Show to class</button>
+        <span class="grade lti-only t-only" id="gradeBox">Score <input type="number" id="scoreIn" min="0" step="0.5" aria-label="Score"> / <span id="scoreMax">10</span>
+          <button type="button" class="btn btn-go" id="btnGrade" title="Save the score and send it to the Schoology gradebook (Enter)">Post grade</button></span>
+        <button type="button" class="btn hide no-lti" id="btnSpot">Show to class</button>
         <button type="button" class="btn t-only" id="btnSendBack">Send back to student</button>
         <button type="button" class="btn btn-go" id="btnBack">Back to my board</button>
       </span>
@@ -1995,7 +2007,11 @@ const MOCK={
     store.put('b:'+code,JSON.stringify(r));return{version:r.version,round:r.round,roundTs:ts,flags:r.flags};},
   sendFeedback(code,key,sid,boardJson){MOCK.key_(code,key);const ts=Date.now();store.put('f:'+code+':'+sid,JSON.stringify({ts,board:boardJson}));return{ts};}
 };
+/* In a Schoology assessment the same buttons call the assessment versions on the server,
+   which keep work in the spreadsheet and know who is calling from the Schoology launch. */
+const LTI_FN={pushBoard:'ltiPushBoard',pushFlags:'ltiPushFlags',getBoard:'ltiGetBoard',submitAnswer:'ltiSubmit',getAnswers:'ltiGetAnswers',sendFeedback:'ltiSendFeedback'};
 function api(fn,...args){
+  if(A.lti&&LTI_FN[fn])fn=LTI_FN[fn];
   if(GAS)return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error((e&&e.message)||String(e))))[fn](...args));
   if(REAL)return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})})   // text/plain avoids a pre-flight request, which Apps Script cannot answer
     .then(r=>{if(!r.ok)throw new Error('Server error '+r.status);return r.json();})
@@ -2046,12 +2062,13 @@ function syncFlags(){
   if(t){
     $('allowSaveChk').checked=!!f.save;
     $('btnFreeze').textContent=f.frozen?'Reopen answers':'Freeze answers';$('btnFreeze').classList.toggle('btn-go',!!f.frozen);$('btnFreeze').setAttribute('aria-pressed',!!f.frozen);
+    if(A.lti){if(document.activeElement!==$('maxIn'))$('maxIn').value=f.max||10;$('scoreMax').textContent=f.max||10;$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
     $('btnTimer').textContent=f.timerEnd>Date.now()?'Stop timer':'Start timer';
     $('btnSpot').textContent=f.spot?'Stop showing':'Show to class';$('btnSpot').classList.toggle('btn-go',!!f.spot);
     show('spotChip',!!f.spot);
   }else if(A.role==='student'){
     $('btnSubmit').disabled=!!f.frozen;
-    if(f.frozen)$('submitStatus').textContent='Your teacher has closed answers for this task.';
+    if(f.frozen)$('submitStatus').textContent=A.lti?'Your teacher has closed submissions for this assessment.':'Your teacher has closed answers for this task.';
     else if($('submitStatus').textContent.indexOf('closed answers')>=0)$('submitStatus').textContent='Answers are open again.';
     if(!f.spot&&A.view==='spot')leaveView();
   }
@@ -2087,7 +2104,7 @@ function teacherChanged(){
     if(A.compare)drawCompare();return;
   }
   autosave();
-  $('sendStatus').textContent='Changes not sent';
+  $('sendStatus').textContent=A.lti?'Changes not saved':'Changes not sent';
   if($('autoSend').checked){clearTimeout(A.sendTimer);A.sendTimer=setTimeout(send,1200);}
 }
 async function send(){
@@ -2099,7 +2116,7 @@ async function send(){
   $('btnSend').disabled=true;$('sendStatus').textContent='Sending…';
   try{
     const r=await api('pushBoard',A.code,A.key,json,$('promptIn').value);A.version=r.version;A.sent=json;remember();
-    $('sendStatus').textContent='Sent to class at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
+    $('sendStatus').textContent=(A.lti?'Saved for students at ':'Sent to class at ')+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
     A.order.forEach(sid=>grade(A.answers[sid]));drawAnswers();
   }catch(e){$('sendStatus').textContent='Not sent';flash(e.message,true);}
   $('btnSend').disabled=false;
@@ -2151,10 +2168,11 @@ async function pollAnswers(){
       let a=A.answers[s.sid];
       if(!a){a=A.answers[s.sid]={sid:s.sid,name:s.name,v:s.v,ts:0,board:null,marks:{ink:[],labels:[]}};a.n=A.order.push(s.sid);fresh=true;}
       if(s.board!=null&&s.ts>a.ts){a.board=s.board;a.ts=s.ts;a.count=s.n||1;a.stale=true;if(A.viewing===a)a.reload=true;grade(a);fresh=true;A.since=Math.max(A.since,s.ts);}
+      if(A.lti&&(a.score!==s.score||a.posted!==s.posted||a.gradable!==s.gradable)){a.score=s.score;a.posted=s.posted;a.gradable=s.gradable;fresh=true;}
     });
     if(fresh)drawAnswers();
   }catch(e){/* try again on the next round */}
-  A.pollTimer=setTimeout(pollAnswers,3500);
+  A.pollTimer=setTimeout(pollAnswers,A.lti?6000:3500);       // assessments read a spreadsheet, so ask less often
 }
 const shownName=a=>$('hideNames').checked?'Student '+a.n:a.name;
 /* a student's answer with the teacher's pen marks laid on top */
@@ -2176,6 +2194,8 @@ function drawAnswers(){
       const n=a.issues?a.issues.length:0,bits=[(a.count>1?`Submitted ${a.count}× · last `:'Submitted ')+clock(a.ts)];
       if(a.match)bits.push(`${a.match.right} of ${a.match.total} right`+(a.match.extra?`, ${a.match.extra} extra`:'')+(a.heard?` · heard ${a.heard}×`:''));
       if(a.issues)bits.push(n?`${n} flag${n>1?'s':''}`:'no flags');
+      if(A.lti&&a.score!=null)bits.unshift(`${a.score}/${A.flags.max||10}`+(a.posted?' ✓ in Schoology':' · not posted'));
+      a.st.classList.toggle('graded',A.lti&&a.score!=null);
       a.st.textContent=bits.join(' · ');
       a.st.classList.toggle('flagged',n>0||(!!a.match&&(a.match.right<a.match.total||a.match.extra>0)));
       if(a.issues)[...new Set(a.issues.map(i=>i.kind))].forEach(k=>tally[k]=(tally[k]||0)+1);
@@ -2195,6 +2215,24 @@ function loadAnswer(a){
   setBoard(withMarks(a));
   $('viewingName').textContent='Showing: '+shownName(a)+' (write on it with the pen)';
   const list=submitted();$('btnPrev').disabled=$('btnNext').disabled=list.length<2;
+  if(A.lti){$('scoreIn').value=a.score!=null?a.score:'';$('scoreIn').max=A.flags.max||10;$('scoreMax').textContent=A.flags.max||10;}
+}
+/* Schoology assessments: save a score and send it to the gradebook, then move to the next ungraded answer */
+async function postGrade(){
+  const a=A.viewing;if(!a||!A.lti)return;
+  const max=+(A.flags.max||10),raw=$('scoreIn').value.trim(),v=parseFloat(raw);
+  if(raw===''||!(v>=0&&v<=max)){flash(`Enter a score from 0 to ${max}.`);$('scoreIn').focus();return;}
+  $('btnGrade').disabled=true;$('btnGrade').textContent='Posting…';
+  try{
+    const r=await api('ltiGrade',A.code,a.sid,v,max);
+    a.score=v;a.posted=r.posted;drawAnswers();
+    if(r.posted){
+      const next=submitted().find(x=>x!==a&&x.score==null);
+      flash(`${a.name}: ${v}/${max} is in the Schoology gradebook.`+(next?' Next ungraded answer opened.':' Every answer has a score.'));
+      if(next)viewAnswer(next);
+    }else flash(r.note,true);
+  }catch(e){flash(e.message,true);}
+  $('btnGrade').disabled=false;$('btnGrade').textContent='Post grade';
 }
 function viewAnswer(a){
   stopPlay();closeEditor();
@@ -2398,7 +2436,7 @@ async function pollBoard(){
     if(r.gone){flash('This board has ended.',true);return;}
     takeBoard(r,false);
   }catch(e){/* try again on the next round */}
-  A.pollTimer=setTimeout(pollBoard,2800+Math.random()*1400);       // staggered so a class does not all ask at once
+  A.pollTimer=setTimeout(pollBoard,(A.lti?7000:2800)+Math.random()*1400);       // staggered so a class does not all ask at once
 }
 async function submit(){
   flushInk();
@@ -2541,6 +2579,12 @@ $('btnPng').addEventListener('click',savePng);
 $('btnCompare').addEventListener('click',()=>setCompare(!A.compare));
 $('btnCompareClose').addEventListener('click',()=>setCompare(false));
 $('btnAllPdf').addEventListener('click',downloadAll);
+$('btnGrade').addEventListener('click',postGrade);
+$('scoreIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();postGrade();}});
+$('maxIn').addEventListener('change',e=>{
+  const v=Math.max(1,Math.min(1000,Math.round(+e.target.value)||10));e.target.value=v;
+  pushFlags({max:v}).then(()=>{drawAnswers();flash(`Scores are now out of ${v}. Grades already posted keep the score they were sent with.`);});
+});
 $('hideNames').addEventListener('change',()=>{drawAnswers();if(A.viewing)loadAnswer(A.viewing);});
 $('codePill').addEventListener('click',openJoin);
 $('btnLeave').addEventListener('click',leave);
@@ -2577,7 +2621,45 @@ document.addEventListener('keydown',e=>{
   if(KEY_ACC[e.key]){e.preventDefault();document.querySelector(`#accGrp [data-acc="${KEY_ACC[e.key]}"]`).click();return;}
 });
 if(!REAL){$('demoNote').style.display='block';$('demoNote').textContent+=' The demo passcode is “demo”.';}
+/* ── opened from Schoology: the launch page put a pass after the # (…#lti=…) ── */
+async function ltiBoot(token){
+  document.body.classList.add('lti');
+  show('home',false);flash('Opening your assessment…',true);
+  let s;
+  try{A.lti=true;s=await api('ltiSession',token);}
+  catch(e){flash(e.message,true);return;}
+  A.lti=s;flash('');
+  let me=null;try{me=JSON.parse(ss.get('lnb_me')||'null');}catch(e){}
+  const saved=me&&me.code===token?ss.get('lnb_board'):null;      // a reload keeps unsaved work
+  const a=s.assessment||{version:0,board:'',prompt:'',flags:{}};
+  A.flags=Object.assign({},A.flags,a.flags||{});
+  if(s.role==='teacher'){
+    Object.assign(A,{role:'teacher',code:token,key:'lti',url:'',version:a.version||0,sent:a.board||''});
+    openBoard();
+    if(saved)setBoard(parseBoard(saved));else if(a.board)setBoard(parseBoard(a.board));
+    $('promptIn').value=saved&&me.prompt!=null?me.prompt:(a.prompt||'');
+    $('btnSend').textContent='Save for students';
+    $('sendStatus').textContent=a.version?'Saved earlier. Changes are saved when you press Save for students.':'Not saved yet. Set up the board, then press Save for students.';
+    $('promptIn').placeholder='Task for students, e.g. Realize the figured bass in four voices';
+    B.onChange=teacherChanged;syncFlags();pollAnswers();
+    if(!s.canGrade)flash('Schoology did not send gradebook details. Scores will be kept here only.',true);
+  }else{
+    Object.assign(A,{role:'student',code:token,sid:s.uid,name:s.name});
+    openBoard();B.onChange=studentChanged;
+    takeBoard(Object.assign({round:0},a),true);
+    if(saved){setBoard(parseBoard(saved));A.dirty=true;}
+    else if(s.mine&&s.mine.board){setBoard(parseBoard(s.mine.board));A.dirty=true;}
+    if(s.mine&&s.mine.ts&&!A.flags.frozen)$('submitStatus').textContent=`You submitted at ${clock(s.mine.ts)} on ${new Date(s.mine.ts).toLocaleDateString([], {month:'short',day:'numeric'})}. You can change it and submit again.`;
+    if(!a.version)$('promptOut').textContent='Your teacher has not set up this assessment yet. This page checks every few seconds.';
+    pollBoard();
+  }
+  $('rolePill').textContent=s.title+' · '+(s.role==='teacher'?'Teacher':s.name);
+  remember();
+}
+
 (async function boot(){
+  const lti=(location.hash.match(/[#&]lti=([A-Za-z0-9]+)/)||[])[1];
+  if(lti){ltiBoot(lti);return;}
   if(await resume())return;
   const use=c=>{if(c){$('codeIn').value=String(c).toUpperCase().slice(0,5);$('nameIn').focus();}};          // a join link can carry the code: …?code=ABCDE
   try{if(GAS&&google.script.url)google.script.url.getLocation(l=>use(l.parameter&&l.parameter.code));else use(new URLSearchParams(location.search).get('code'));}catch(e){}
