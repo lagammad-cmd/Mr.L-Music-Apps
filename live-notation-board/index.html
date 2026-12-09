@@ -1970,7 +1970,7 @@ async function savePdf(){
 ═══════════════════════════════════════════════════ */
 /* The page is hosted on GitHub; this is the address of the Apps Script backend that keeps the boards.
    Paste your web app URL (it ends in /exec) between the quotes. Until you do, the page runs as a demo. */
-const API_URL='https://script.google.com/macros/s/AKfycbxQDlNCbicuLxdNz9bBw6t9yH7Goy25M7Fos-EDO-5TPQOTeIpBjMTnNgUUj2eu23XVtA/exec';
+const API_URL='https://script.google.com/macros/s/AKfycbyAPU45UQIdOGf_YUdbJ49sBaT1002YwIT4ZyuyGpMAsKVRJtxT9t-pClXUGMokO0rfQw/exec';
 const GAS=!!(window.google&&google.script&&google.script.run);            // still works if opened inside Apps Script
 const REAL=GAS||/^https:\/\/script\.google\.com\//.test(API_URL);
 const store={get:k=>{try{return localStorage.getItem('lnb:'+k);}catch(e){return null;}},put:(k,v)=>{try{localStorage.setItem('lnb:'+k,v);}catch(e){}}};
