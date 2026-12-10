@@ -134,7 +134,8 @@ button.chip.code:hover{border-color:var(--ink)}
 #optRows.shut{display:none}
 .rowbar .btn{padding:7px 14px}
 #mainBoard.text svg.ink{cursor:text;touch-action:none}
-.labelEdit{position:absolute;z-index:3;font-family:'Times New Roman',Times,serif;font-weight:600;padding:0 4px;border:1.5px solid var(--accent);border-radius:6px;background:#fff;color:var(--ink);width:9em;line-height:1.25}
+.labelEdit{position:absolute;z-index:3;font:600 15px/1.2 var(--body);padding:3px 8px;border:1.5px solid var(--accent);border-radius:8px;background:#fff;color:var(--ink);width:auto;min-width:4.5em;box-shadow:0 4px 14px rgba(17,20,27,.14)}
+.labelEdit::placeholder{color:var(--ink3);font-weight:500}
 .note.fb{background:var(--accent-lt);color:#1d3bb3;margin-bottom:8px;align-items:center;gap:10px;flex-wrap:wrap}
 .vbtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .vbtns .btn{padding:7px 14px}
@@ -179,6 +180,23 @@ body.lti .no-lti{display:none!important}
 .grade .btn{padding:6px 14px}
 .ans .st.graded{color:var(--accent)}
 .opts input[type=number]{width:4.5em;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.qbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.qtab{font-weight:800;font-size:.85rem;min-width:44px;padding:7px 12px;border-radius:999px;border:1.5px solid var(--line2);background:var(--surf);cursor:pointer}
+.qtab:hover{border-color:var(--ink)}
+.qtab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.qbar .qpts{display:inline-flex;align-items:center;gap:6px;font-size:.84rem;font-weight:600;color:var(--ink2)}
+.qbar .qpts input{width:4.2em;font-weight:700;border:1px solid var(--line2);border-radius:8px;padding:5px 6px;text-align:right}
+.qbar .qinfo{font-size:.8rem;font-weight:700;color:var(--accent)}
+.rubform{display:grid;grid-template-columns:1fr auto;gap:10px 14px;align-items:center;margin-top:14px;font-size:.9rem}
+.rubform input[type=number]{width:5em;font-weight:700;border:1px solid var(--line2);border-radius:8px;padding:6px 8px;text-align:right}
+.rubform .full{grid-column:1/-1}
+.rubform textarea{width:100%;min-height:64px;font:600 1rem 'Times New Roman',serif;border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+.rubform .hint{font-size:.78rem;color:var(--ink3);font-weight:500}
+.rubq{border-top:1px solid var(--line);padding:10px 0}
+.rubq h3{font-size:.95rem;font-weight:800}
+.rubq ul{margin:6px 0 0 18px;font-size:.88rem;color:var(--ink2)}
+.rubq .ok{color:var(--good);font-size:.88rem;margin-top:4px}
+#gradeNote{background:var(--good-lt);color:var(--good);margin-bottom:8px;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700}
 </style>
 </head>
 <body>
@@ -320,7 +338,6 @@ body.lti .no-lti{display:none!important}
         <span class="olbl">Class</span>
         <select id="timerSel" class="no-lti" aria-label="Timer length"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
         <button type="button" class="btn no-lti" id="btnTimer">Start timer</button>
-        <label class="chk lti-only" title="What a perfect score is worth. Schoology scales it to the points you set on the material.">Out of <input type="number" id="maxIn" min="1" max="1000" step="1" value="10"> points</label>
         <button type="button" class="btn" id="btnFreeze" aria-pressed="false">Freeze answers</button>
         <label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
         <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
@@ -350,7 +367,8 @@ body.lti .no-lti{display:none!important}
         <button type="button" class="btn t-only" id="btnPrev" aria-label="Previous answer">←</button>
         <button type="button" class="btn t-only" id="btnNext" aria-label="Next answer">→</button>
         <span class="grade lti-only t-only" id="gradeBox">Score <input type="number" id="scoreIn" min="0" step="0.5" aria-label="Score"> / <span id="scoreMax">10</span>
-          <button type="button" class="btn btn-go" id="btnGrade" title="Save the score and send it to the Schoology gradebook (Enter)">Post grade</button></span>
+          <button type="button" class="btn btn-go" id="btnGrade" title="Save the score and send it to the Schoology gradebook (Enter)">Post grade</button>
+          <span class="status" id="suggestHint"></span></span>
         <button type="button" class="btn hide no-lti" id="btnSpot">Show to class</button>
         <button type="button" class="btn t-only" id="btnSendBack">Send back to student</button>
         <button type="button" class="btn btn-go" id="btnBack">Back to my board</button>
@@ -368,6 +386,8 @@ body.lti .no-lti{display:none!important}
       <button type="button" class="btn" id="recSave">Download</button>
       <button type="button" class="ghost" id="recStop">Stop</button>
     </div>
+    <div class="note lti-only" id="gradeNote"><span id="gradeText"></span><button type="button" class="btn" id="btnRubric">See the rubric</button></div>
+    <div class="qbar lti-only hide" id="qbar"></div>
     <div class="prompt" id="promptOut"></div>
     <div class="zoombar">
       <span class="stepper" role="group" aria-label="Zoom">
@@ -655,22 +675,51 @@ function strokePath(s){
 }
 /* A typed label. Roman numerals get their figures raised and stacked: "V6/5" draws as V with 6 over 5,
    "I6" as I with a raised 6, and a bare "6/4" as stacked figures. Anything else is drawn as typed. */
+/* Roman numerals and figures, typed the quick way and drawn the conventional way:
+     V64 or V6/4 → V with 6 over 4      V7, I6 → raised figure      viio7 / vii°7 → vii°⁷
+     vii%7 or viih7 or viiø7 → viiø⁷    bVI → ♭VI      V65/V or V6/5/V → V⁶₅/V      N6, It+6, Fr4/3, Ger6/5
+     a bare 6, 64 or 6/4 → figures alone.   Anything else is drawn as typed. */
+function parseLabel(raw){
+  const t=String(raw||'').replace(/\s+/g,'');if(!t)return null;
+  let m=/^(\d)(?:\/?(\d))?$/.exec(t);
+  if(m)return{acc:'',num:'',q:'',f:m[2]?[m[1],m[2]]:[m[1]],sec:''};
+  m=/^([#b♯♭]?)(N|It|Fr|Ger|[iIvV]+)([o°0øØ%h+]?)(\+?\d(?:\/?\d)?)?(?:\/([#b♯♭]?(?:N|[iIvV]+)[o°0øØ%h+]?))?$/.exec(t);
+  if(!m)return null;
+  const q=c=>({o:'°','°':'°','0':'°',ø:'ø',Ø:'ø','%':'ø',h:'ø','+':'+'}[c]||'');
+  const acc=c=>({b:'♭','♭':'♭','#':'♯','♯':'♯'}[c]||'');
+  let f=[];
+  if(m[4]){const plus=m[4][0]==='+'?'+':'',d=m[4].replace('+','').replace('/','');f=d.length===2?[plus+d[0],d[1]]:[plus+d];}
+  let sec=m[5]||'';if(sec)sec=acc(sec[0])?acc(sec[0])+sec.slice(1):sec;sec=sec.replace(/[o0]$/,'°').replace(/[%hØ]$/,'ø');
+  return{acc:acc(m[1]),num:m[2],q:q(m[3]),f,sec};
+}
+/* the same label in one standard spelling, so the rubric can compare what a student typed with the key */
+function canonLabel(raw){
+  const P=parseLabel(raw);if(!P)return String(raw||'').replace(/\s+/g,'');
+  return P.acc+P.num+P.q+P.f.join('/')+(P.sec?'/'+P.sec:'');
+}
 function labelNode(l){
   const t=svgEl('text',{x:l.x,y:l.y,'font-family':"'Times New Roman',Times,serif",'font-size':22,'font-weight':600,fill:l.c||INK});
-  const m=/^([#b♯♭]?[iIvV]+[°ø+o]?)?([#b♯♭]?\d+)(?:\/([#b♯♭]?\d+))?(.*)$/.exec(l.t);
-  if(!m||(!m[1]&&!m[3])){t.textContent=l.t;return t;}
-  const span=(txt,attrs)=>{const s=svgEl('tspan',attrs||{});s.textContent=txt;t.appendChild(s);};
-  if(m[1])span(m[1].replace(/o$/,'°'));
-  span(m[2],{'font-size':14,dy:-9});
-  if(m[3])span(m[3],{'font-size':14,dy:13,dx:-(7.2*m[2].length)});
-  if(m[4])span(m[4],{dy:m[3]?-4:9,dx:m[3]?Math.max(0,7.2*(m[2].length-m[3].length)):0});
+  const P=parseLabel(l.t);
+  if(!P){t.textContent=l.t;return t;}
+  let dy=0;                                                  // tspans move relative to the one before: track the height we are at
+  const span=(txt,at,attrs)=>{const s=svgEl('tspan',Object.assign({dy:at-dy},attrs||{}));dy=at;s.textContent=txt;t.appendChild(s);};
+  const FW=7.4;                                              // width of one 14-pt figure
+  if(P.acc||P.num)span(P.acc+P.num,0);
+  if(P.q)span(P.q,-7,{'font-size':16});
+  const bare=!P.num,fs=bare?16:14,fw=bare?8.4:FW;           // figures alone (figured bass) sit at normal height
+  if(P.f.length===1)span(P.f[0],bare?0:-9,{'font-size':fs});
+  else if(P.f.length===2){
+    span(P.f[0],bare?-8:-10,{'font-size':fs});
+    span(P.f[1],bare?8:4,{'font-size':fs,dx:-fw*P.f[0].length});
+  }
+  if(P.sec)span('/'+P.sec,0,P.f.length===2?{dx:Math.max(0,FW*(P.f[0].length-P.f[1].length))+1}:{});
   return t;
 }
 function drawInk(inkSvg,board){
   inkSvg.querySelectorAll('path:not([data-ui]),text:not([data-ui])').forEach(p=>p.remove());
   const first=inkSvg.firstChild;                             // keep helper shapes (ghost note, selection ring) on top
   board.ink.forEach(s=>{if(s&&s.p&&s.p.length>=2)inkSvg.insertBefore(strokePath(s),first);});
-  (board.labels||[]).forEach(l=>inkSvg.insertBefore(labelNode(l),first));
+  (board.labels||[]).forEach(l=>{if(B.editor&&B.editor.old===l&&inkSvg===B.inkSvg)return;inkSvg.insertBefore(labelNode(l),first);});   // the label being edited shows as a preview instead
 }
 /* A read-only picture of a board (answer thumbnails, compare, download all). */
 function drawStatic(host,board){
@@ -774,11 +823,13 @@ function checkVoices(board){
     c.isVI=minor?rel(c)===8&&c.q==='maj':rel(c)===9&&c.q==='min';c.isVii=rel(c)===11&&dimish(c);
     c.isSec=(rel(c)===2&&(c.q==='maj'||c.q==='dom7'))||(rel(c)===6&&dimish(c));
   });
-  const issues=[],add=(sev,msg,where)=>issues.push({sev,kind:errCategory(msg),text:msg+' ('+where+')'});
+  const issues=[],add=(sev,msg,where)=>issues.push({sev,kind:errCategory(msg),text:msg+' ('+where+')',slot:CUR_SLOT});
+  let CUR_SLOT=0;issues.M=M;
   const ltKey=(T+11)%12,ltSec=(T+6)%12;
 
   /* ── chord spelling, spacing & doubling ── */
   M.forEach(m=>{
+    CUR_SLOT=m.slot;
     const un=m.un,here=loc(m.slot),present=VK.filter(v=>un[v]!=null),notes=present.map(v=>un[v]);
     [['S','A'],['A','T']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]-un[l]>12)add('chord',`more than an octave between ${h} and ${l}`,here);});
     [['S','A'],['A','T'],['T','B']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]<un[l])add('chord',`crossed voices (${h}/${l})`,here);});
@@ -795,6 +846,7 @@ function checkVoices(board){
 
   /* ── voice leading between one moment and the next ── */
   for(let i=1;i<M.length;i++){
+    CUR_SLOT=M[i].slot;
     const prev=M[i-1].un,cur=M[i].un,pd=M[i-1].dia,cd=M[i].dia,pi=M[i-1].chord,ci=M[i].chord,here='into '+loc(M[i].slot);
     const both=v=>prev[v]!=null&&cur[v]!=null,D=m=>add('D',m,here),C=m=>add('C',m,here);
     // D1. parallel / beat-to-beat 5ths, 8ves, unisons (including contrary motion)
@@ -1515,17 +1567,29 @@ function openEditor(p){
     if(best)at.x=+best.x.toFixed(1);
   }
   const inp=document.createElement('input');inp.type='text';inp.className='labelEdit';inp.maxLength=40;inp.value=old?old.t:'';
-  inp.setAttribute('aria-label','Label text');
-  inp.style.left=(at.x*k-4)+'px';inp.style.top=((at.y-22)*k)+'px';inp.style.fontSize=Math.max(14,22*k)+'px';
-  B.host.appendChild(inp);B.editor={inp,old,at};
+  inp.setAttribute('aria-label','Label: Roman numeral or figures');inp.placeholder='V65';inp.autocomplete='off';inp.spellcheck=false;
+  inp.setAttribute('autocapitalize','off');inp.setAttribute('autocorrect','off');
+  inp.title='Type it the quick way: V64, V7, viio7, vii%7, bVI, V65/V, It+6. It is drawn with stacked figures.';
+  // a small box just under the label, so the label itself shows a live preview while you type
+  inp.style.left=(at.x*k-6)+'px';inp.style.top=((at.y+12)*k)+'px';
+  const fit=()=>{inp.size=Math.max(4,inp.value.length+1);};fit();
+  B.host.appendChild(inp);B.editor={inp,old,at,prev:null};
+  const preview=()=>{
+    const ed=B.editor;if(!ed)return;if(ed.prev)ed.prev.remove();ed.prev=null;fit();
+    const v=inp.value.trim();if(!v)return;
+    ed.prev=labelNode({x:at.x,y:at.y,t:v,c:old?(old.c||INK):(B.ink==='erase'?INK:B.ink)});ed.prev.setAttribute('data-ui',1);ed.prev.setAttribute('opacity',.8);
+    B.inkSvg.insertBefore(ed.prev,B.inkSvg.firstChild);
+  };
+  inp.addEventListener('input',preview);
+  if(old){drawInk(B.inkSvg,B.board);preview();}
   inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();closeEditor();}else if(ev.key==='Escape'){B.editor.cancel=true;closeEditor();}ev.stopPropagation();});
   inp.addEventListener('blur',()=>closeEditor());
   inp.focus({preventScroll:true});                          // straight away, so a tablet brings up its keyboard
 }
 function closeEditor(){
   const ed=B.editor;if(!ed)return;B.editor=null;
-  const t=ed.inp.value.trim();ed.inp.remove();
-  if(ed.cancel||(ed.old?t===ed.old.t:!t))return;
+  const t=ed.inp.value.trim();ed.inp.remove();if(ed.prev)ed.prev.remove();
+  if(ed.cancel||(ed.old?t===ed.old.t:!t)){if(ed.old)drawInk(B.inkSvg,B.board);return;}
   snapshot();
   if(ed.old){if(t)ed.old.t=t;else B.board.labels=B.board.labels.filter(l=>l!==ed.old);}
   else{const l={x:ed.at.x,y:ed.at.y,t,c:B.ink==='erase'?INK:B.ink};if(B.markOnly)l.m=1;B.board.labels.push(l);}
@@ -2019,6 +2083,205 @@ function api(fn,...args){
   return new Promise((res,rej)=>setTimeout(()=>{try{res(MOCK[fn](...args));}catch(e){rej(e);}},60));
 }
 
+
+/* ═══════════════════════════════════════════════════
+   SCHOOLOGY ASSESSMENTS — several questions in one assessment, and the rubric
+   An assessment is saved as { set:1, qs:[{prompt, pts, rubric, board}] }; a student's answer as
+   { set:1, ans:[board, board…] }, one board per question. A single board saved before questions
+   existed is read as a one-question set.
+   QS.set is the teacher's questions, S.set / S.ans the student's copy and work; QS.cur is the open question.
+═══════════════════════════════════════════════════ */
+const QS={set:null,cur:0},S={set:null,ans:[]};
+const clone=b=>parseBoard(JSON.stringify(b));
+function normRubric(r){
+  r=r||{};const n=(v,d)=>{v=+v;return isFinite(v)&&v>=0?Math.min(100,v):d;};
+  return{on:!!r.on,chord:n(r.chord,1),conn:n(r.conn,1),D:n(r.D,1),C:n(r.C,0.5),rn:!!r.rn,rnPts:n(r.rnPts,1),key:String(r.key||'').slice(0,400)};
+}
+function toSet(json,prompt){
+  let o=null;try{o=typeof json==='string'?(json?JSON.parse(json):null):json;}catch(e){}
+  if(o&&o.set&&Array.isArray(o.qs)&&o.qs.length)
+    return{qs:o.qs.map(q=>({prompt:String(q.prompt||''),pts:Math.max(0,+q.pts||0)||10,rubric:normRubric(q.rubric),board:parseBoard(q.board?JSON.stringify(q.board):'')}))};
+  return{qs:[{prompt:prompt||'',pts:10,rubric:normRubric(null),board:o?parseBoard(o):emptyBoard()}]};
+}
+const setJson=set=>JSON.stringify({set:1,qs:set.qs.map(q=>({prompt:q.prompt,pts:q.pts,rubric:q.rubric,board:q.board}))});
+/* a student's answer (or a feedback copy) as one board per question, filling any gaps from the questions */
+function toAns(json,set){
+  let o=null;try{o=typeof json==='string'?(json?JSON.parse(json):null):json;}catch(e){}
+  const list=o&&o.set&&Array.isArray(o.ans)?o.ans.map(b=>parseBoard(JSON.stringify(b))):(o?[parseBoard(JSON.stringify(o))]:[]);
+  if(set)set.qs.forEach((q,i)=>{if(!list[i])list[i]=studentCopy(JSON.stringify(q.board));});
+  return list;
+}
+const totalPts=()=>QS.set?QS.set.qs.reduce((t,q)=>t+(+q.pts||0),0):(A.flags.max||10);
+function syncCur(){if(A.lti&&A.role==='teacher'&&QS.set&&!A.viewing){const q=QS.set.qs[QS.cur];q.board=clone(B.board);q.prompt=$('promptIn').value;}}
+function syncStu(){if(A.lti&&A.role==='student'&&A.view==='mine'&&S.ans.length)S.ans[QS.cur]=B.board;}
+const fbBoard=i=>{const l=toAns(A.fb,S.set);return l[i]||emptyBoard();};
+
+/* switching questions: the teacher's own boards, a student's answer the teacher is grading, or a student's work */
+function goQ(i){
+  if(!A.lti)return;
+  closeEditor();flushInk();stopPlay();
+  if(A.role==='teacher'){
+    if(!QS.set||i<0||i>=QS.set.qs.length)return;
+    if(A.viewing){QS.cur=i;$('promptIn').value=QS.set.qs[i].prompt;loadAnswer(A.viewing);}
+    else{syncCur();QS.cur=i;setBoard(clone(QS.set.qs[i].board));$('promptIn').value=QS.set.qs[i].prompt;}
+    A.order.forEach(sid=>{const a=A.answers[sid];if(a.board)a.stale=true;});drawAnswers();
+  }else{
+    if(!S.set||i<0||i>=S.set.qs.length)return;
+    syncStu();QS.cur=i;
+    if(A.view==='fb')setBoard(fbBoard(i));else setBoard(S.ans[i]);
+    showPrompt();autosave();
+  }
+  drawQBar();
+}
+function addQ(){
+  syncCur();
+  const cur=B.board,nb=emptyBoard();
+  ['key','staves','meter','measures','showMeter','numbers','vmode','lock'].forEach(k=>nb[k]=cur[k]);
+  QS.set.qs.push({prompt:'',pts:10,rubric:normRubric(QS.set.qs[QS.cur].rubric),board:nb});
+  goQ(QS.set.qs.length-1);teacherChanged();
+  flash(`Question ${QS.set.qs.length} added with the same staff, key and meter. Students see it after you press Save for students.`);
+}
+function delQ(){
+  const n=QS.cur+1,body=openModal(`Delete question ${n}?`);
+  const p=document.createElement('p');p.textContent='Its board, task and rubric are removed. Students who already answered keep their answers until you save, but their work for this question will no longer be shown or scored.';body.appendChild(p);
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;margin-top:16px';
+  const yes=document.createElement('button');yes.type='button';yes.className='btn btn-go';yes.textContent='Delete question '+n;
+  const no=document.createElement('button');no.type='button';no.className='btn';no.textContent='Keep it';
+  yes.addEventListener('click',()=>{closeModal();QS.set.qs.splice(QS.cur,1);QS.cur=Math.max(0,QS.cur-1);setBoard(clone(QS.set.qs[QS.cur].board));$('promptIn').value=QS.set.qs[QS.cur].prompt;drawQBar();teacherChanged();});
+  no.addEventListener('click',closeModal);row.append(yes,no);body.appendChild(row);
+}
+function drawQBar(){
+  const bar=$('qbar');bar.innerHTML='';
+  const t=A.role==='teacher',set=t?QS.set:S.set;
+  if(!A.lti||!set||(!t&&set.qs.length<2)){bar.classList.add('hide');return;}
+  bar.classList.remove('hide');
+  set.qs.forEach((q,i)=>{const b=document.createElement('button');b.type='button';b.className='qtab'+(i===QS.cur?' on':'');b.textContent='Q'+(i+1);
+    b.title=q.prompt||('Question '+(i+1));b.setAttribute('aria-pressed',i===QS.cur);b.addEventListener('click',()=>goQ(i));bar.appendChild(b);});
+  if(!t)return;
+  const q=set.qs[QS.cur];
+  if(A.viewing){
+    const r=A.viewing.rub&&A.viewing.rub[QS.cur],info=document.createElement('span');info.className='qinfo';
+    info.textContent=r?`Rubric for Q${QS.cur+1}: ${r.pts} of ${r.of}`:`Q${QS.cur+1} has no rubric: score it yourself`;bar.appendChild(info);return;
+  }
+  const add=document.createElement('button');add.type='button';add.className='ghost';add.textContent='+ Question';add.addEventListener('click',addQ);bar.appendChild(add);
+  const sp=document.createElement('span');sp.className='spacer';bar.appendChild(sp);
+  const pl=document.createElement('label');pl.className='qpts';pl.textContent=`Q${QS.cur+1} worth `;
+  const pin=document.createElement('input');pin.type='number';pin.min=0;pin.max=1000;pin.step=0.5;pin.value=q.pts;pin.setAttribute('aria-label','Points for this question');
+  pin.addEventListener('change',()=>{q.pts=Math.max(0,Math.min(1000,+pin.value||0));pin.value=q.pts;teacherChanged();drawQBar();});
+  pl.appendChild(pin);pl.append(` pts · total ${totalPts()}`);bar.appendChild(pl);
+  const rb=document.createElement('button');rb.type='button';rb.className='ghost'+(q.rubric.on?' on':'');rb.textContent=q.rubric.on?'Rubric: on':'Rubric: off';rb.addEventListener('click',openRubric);bar.appendChild(rb);
+  if(set.qs.length>1){const d=document.createElement('button');d.type='button';d.className='ghost';d.textContent='Delete question';d.addEventListener('click',delQ);bar.appendChild(d);}
+}
+
+/* ── the rubric (AP-style) ──
+   Chords are the beats where the question gives notes (the bass of a figured bass, say), or, on a blank
+   board, every beat where the student wrote all four voices.
+     • each chord: `chord` points for spelling, lost for any chord error (doubling, spacing, crossing,
+       a missing member, or a missing voice)
+     • each connection between chords: `conn` points for voice leading; a D error costs `D`, a C error `C`
+     • Roman numerals (when switched on): `rnPts` for each chord whose label matches the key you typed
+   Dictation boards (notes hidden) are scored by the notes that match instead.
+   The result is scaled to the question's points, to the nearest half point. */
+function givenSlots(tb){
+  const out=new Set();
+  LAYER_KEYS.forEach(lk=>Object.keys(tb.notes[lk]).forEach(sl=>{const ch=tb.notes[lk][sl];if(ch&&!ch.rest&&ch.ps&&ch.ps.length)out.add(+sl);}));
+  return[...out].sort((a,b)=>a-b);
+}
+const normRN=canonLabel;     // V65, V6/5 and V⁶₅ all count as the same answer
+function rubricScore(board,q){
+  const R=normRubric(q.rubric);if(!R.on)return null;
+  const tb=q.board,lines=[],res=(raw,max)=>({raw,rawMax:max,of:+q.pts||0,pts:max?Math.round(raw/max*(+q.pts||0)*2)/2:0,lines});
+  if(tb.hideNotes){                                          // dictation
+    const m=matchScore(board,tb),raw=Math.max(0,m.right-m.extra);
+    lines.push(`${m.right} of ${m.total} notes right`+(m.extra?`, ${m.extra} extra (each extra note cancels a right one)`:''));
+    return res(raw,m.total);
+  }
+  const keep=AP.on;AP.on=true;let iss;try{iss=checkVoices(board);}finally{AP.on=keep;}
+  if(!iss){lines.push('This question is not a four-voice grand staff, so the rubric cannot score it. Score it yourself.');return Object.assign(res(0,0),{none:true});}
+  const g=geometry(board),M=iss.M,given=givenSlots(tb);
+  const chords=given.length?given:M.filter(m=>m.full).map(m=>m.slot);
+  const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+  let raw=0,max=0;
+  chords.forEach((sl,k)=>{
+    max+=R.chord;const m=M.find(x=>x.slot===sl);
+    if(!m||!m.full){lines.push(`Chord ${k+1} (${where(sl)}): a voice is missing (−${R.chord})`);return;}
+    const bad=iss.filter(x=>x.sev==='chord'&&x.slot===sl);
+    if(bad.length)lines.push(`Chord ${k+1} (${where(sl)}): ${[...new Set(bad.map(x=>x.text.replace(/ \(.*\)$/,'')))].join('; ')} (−${R.chord})`);
+    else raw+=R.chord;
+  });
+  for(let k=1;k<chords.length;k++){
+    max+=R.conn;
+    const bad=iss.filter(x=>(x.sev==='D'||x.sev==='C')&&x.slot>chords[k-1]&&x.slot<=chords[k]);
+    const nD=bad.filter(x=>x.sev==='D').length,nC=bad.length-nD,lost=Math.min(R.conn,nD*R.D+nC*R.C);
+    if(lost>0)lines.push(`Chord ${k} → ${k+1}: ${[...new Set(bad.map(x=>x.text.replace(/ \(into .*\)$/,'')))].join('; ')} (−${lost})`);
+    raw+=R.conn-lost;
+  }
+  if(R.rn){
+    const keys=R.key.split(/[\s,;]+/).filter(Boolean);
+    const labels=(board.labels||[]).filter(l=>!l.g&&!l.m);
+    chords.forEach((sl,k)=>{
+      if(!keys[k])return;
+      max+=R.rnPts;const q2=slotXY(g,sl);
+      const near=labels.filter(l=>Math.floor(l.y/g.rowH)===q2.row&&Math.abs(l.x-(q2.x-7))<=24).sort((a,b)=>Math.abs(a.x-q2.x)-Math.abs(b.x-q2.x))[0];
+      if(!near)lines.push(`Chord ${k+1} numeral: missing (expected ${keys[k]}) (−${R.rnPts})`);
+      else if(normRN(near.t)!==normRN(keys[k]))lines.push(`Chord ${k+1} numeral: wrote ${near.t}, expected ${keys[k]} (−${R.rnPts})`);
+      else raw+=R.rnPts;
+    });
+  }
+  if(!chords.length)lines.push('No complete chords yet.');
+  return res(Math.max(0,raw),max);
+}
+function openRubric(){
+  syncCur();
+  const q=QS.set.qs[QS.cur],R=q.rubric,body=openModal(`Rubric for question ${QS.cur+1}`);
+  const tb=q.board,given=givenSlots(tb).length;
+  const p=document.createElement('p');
+  p.textContent=tb.hideNotes?'This is a dictation board, so the rubric scores the notes that match yours (extra notes cancel right ones).'
+    :(tb.vmode!=='four'||tb.staves!=='grand')?'The rubric scores four-voice writing on a grand staff. Switch this board to 4 voices to use it.'
+    :given?`Chords are the ${given} beats where your board gives notes.`:'Your board gives no notes, so every beat where a student writes all four voices counts as a chord.';
+  body.appendChild(p);
+  const f=document.createElement('div');f.className='rubform';body.appendChild(f);
+  const row=(label,el,hint)=>{const l=document.createElement('label');l.textContent=label;if(hint){const h=document.createElement('div');h.className='hint';h.textContent=hint;l.appendChild(h);}f.append(l,el);};
+  const chk=(v)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.style.cssText='width:20px;height:20px;accent-color:var(--accent)';return c;};
+  const num=(v,step)=>{const n=document.createElement('input');n.type='number';n.min=0;n.max=100;n.step=step||0.5;n.value=v;return n;};
+  const on=chk(R.on),cp=num(R.chord),vp=num(R.conn),dp=num(R.D),cc=num(R.C,0.25),rn=chk(R.rn),rp=num(R.rnPts);
+  const key=document.createElement('textarea');key.value=R.key;key.placeholder='e.g.  I  V6  vi  IV  ii6/5  V7  I';
+  row('Score this question with the rubric',on);
+  row('Chord spelling, per chord',cp,'Lost for a doubling, spacing, crossing or missing member, or a missing voice');
+  row('Voice leading, per connection',vp,'The most one connection can lose');
+  row('A D error costs',dp,'Parallels, leaps, unresolved 7ths and leading tones');
+  row('A C error costs',cc,'Unequal 5ths, hidden 5ths/8ves, overlaps, 7th approached by leap');
+  row('Check Roman numerals against a key',rn);
+  row('Points per numeral',rp);
+  const kl=document.createElement('div');kl.className='full';
+  const kh=document.createElement('div');kh.className='hint';kh.textContent='The expected numeral for each chord, in order, separated by spaces. Students type theirs with the V⁶ label tool under each chord. Leave a chord out of the count by ending the list early.';
+  kl.append(key,kh);f.appendChild(kl);
+  const paint=()=>{[cp,vp,dp,cc,rn,rp,key].forEach(el=>el.disabled=!on.checked);rp.disabled=key.disabled=!on.checked||!rn.checked;};
+  const save=()=>{q.rubric=normRubric({on:on.checked,chord:cp.value,conn:vp.value,D:dp.value,C:cc.value,rn:rn.checked,rnPts:rp.value,key:key.value});paint();drawQBar();teacherChanged();};
+  [on,cp,vp,dp,cc,rn,rp,key].forEach(el=>el.addEventListener('change',save));paint();
+  const done=document.createElement('button');done.type='button';done.className='btn btn-go';done.textContent='Done';done.style.marginTop='16px';done.addEventListener('click',closeModal);body.appendChild(done);
+}
+/* the breakdown a student sees once graded */
+function paintGrade(){
+  const g=A.grade,box=$('gradeNote');
+  if(!A.lti||A.role!=='student'||!g||g.score==null){box.style.display='none';return;}
+  $('gradeText').textContent=`Graded: ${g.score} / ${g.max||'?'}`;
+  show('btnRubric',!!(g.detail&&g.detail.qs&&g.detail.qs.some(q=>q.lines)));box.style.display='flex';
+}
+function openGradeDetail(){
+  const g=A.grade;if(!g)return;
+  const body=openModal(`Your score: ${g.score} / ${g.max||'?'}`);
+  const p=document.createElement('p');p.textContent='How the rubric scored each question. Your teacher may have adjusted the final score.';body.appendChild(p);
+  ((g.detail&&g.detail.qs)||[]).forEach(q=>{
+    const d=document.createElement('div');d.className='rubq';
+    const h=document.createElement('h3');h.textContent=`Question ${q.n}`+(q.prompt?`: ${q.prompt}`:'')+(q.pts!=null?` — ${q.pts} of ${q.of}`:` — out of ${q.of}`);d.appendChild(h);
+    if(!q.lines){const t=document.createElement('div');t.className='ok';t.textContent='Scored by your teacher.';d.appendChild(t);}
+    else if(!q.lines.length){const t=document.createElement('div');t.className='ok';t.textContent='Full marks from the rubric.';d.appendChild(t);}
+    else{const ul=document.createElement('ul');q.lines.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li);});d.appendChild(ul);}
+    body.appendChild(d);
+  });
+}
+
 /* ═══════════════════════════════════════════════════
    APP
    A student's screen shows one of: 'mine' (their own work), 'fb' (feedback from the teacher),
@@ -2039,7 +2302,15 @@ const ss={get:k=>{try{return sessionStorage.getItem(k);}catch(e){return null;}},
 function remember(){ss.put('lnb_me',JSON.stringify({role:A.role,code:A.code,key:A.key,sid:A.sid,name:A.name,url:A.url,version:A.version,prompt:A.role==='teacher'?$('promptIn').value:A.prompt,teacherBoard:A.teacherBoard,sent:A.sent,fbSeen:A.fbSeen,heard:A.heard,round:A.round}));}
 function autosave(){
   clearTimeout(A.saveTimer);
-  A.saveTimer=setTimeout(()=>{if(!A.role)return;if(!A.viewing&&A.view==='mine')ss.put('lnb_board',JSON.stringify(B.board));remember();},600);
+  A.saveTimer=setTimeout(()=>{
+    if(!A.role)return;
+    if(A.lti){
+      if(A.role==='teacher'&&!A.viewing&&QS.set){syncCur();ss.put('lnb_set',setJson(QS.set));}
+      else if(A.role==='student'&&A.view==='mine'&&S.ans.length){syncStu();ss.put('lnb_ans',JSON.stringify({set:1,ans:S.ans}));}
+      remember();return;
+    }
+    if(!A.viewing&&A.view==='mine')ss.put('lnb_board',JSON.stringify(B.board));remember();
+  },600);
 }
 function leave(){ss.del('lnb_me');ss.del('lnb_board');location.reload();}
 
@@ -2062,7 +2333,7 @@ function syncFlags(){
   if(t){
     $('allowSaveChk').checked=!!f.save;
     $('btnFreeze').textContent=f.frozen?'Reopen answers':'Freeze answers';$('btnFreeze').classList.toggle('btn-go',!!f.frozen);$('btnFreeze').setAttribute('aria-pressed',!!f.frozen);
-    if(A.lti){if(document.activeElement!==$('maxIn'))$('maxIn').value=f.max||10;$('scoreMax').textContent=f.max||10;$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
+    if(A.lti){$('scoreMax').textContent=totalPts();$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
     $('btnTimer').textContent=f.timerEnd>Date.now()?'Stop timer':'Start timer';
     $('btnSpot').textContent=f.spot?'Stop showing':'Show to class';$('btnSpot').classList.toggle('btn-go',!!f.spot);
     show('spotChip',!!f.spot);
@@ -2100,7 +2371,8 @@ async function startTeaching(){
 }
 function teacherChanged(){
   if(A.viewing){                                            // pen marks on a student's answer stay with that answer
-    A.viewing.marks={ink:B.board.ink.filter(s=>s.m),labels:B.board.labels.filter(l=>l.m)};A.viewing.stale=true;
+    const mk={ink:B.board.ink.filter(s=>s.m),labels:B.board.labels.filter(l=>l.m)};
+    if(A.lti){(A.viewing.qmarks=A.viewing.qmarks||[])[QS.cur]=mk;}else A.viewing.marks=mk;A.viewing.stale=true;
     if(A.compare)drawCompare();return;
   }
   autosave();
@@ -2111,11 +2383,13 @@ async function send(){
   flushInk();
   if(A.viewing){flash('Go back to your own board before sending.');return;}
   closeEditor();
-  const json=JSON.stringify(B.board);
+  if(A.lti)syncCur();
+  const json=A.lti&&QS.set?setJson(QS.set):JSON.stringify(B.board);
   if(json.length>MAX_BOARD){flash('This board is too large to send. Clear some of the pen marks and try again.',true);return;}
   $('btnSend').disabled=true;$('sendStatus').textContent='Sending…';
   try{
-    const r=await api('pushBoard',A.code,A.key,json,$('promptIn').value);A.version=r.version;A.sent=json;remember();
+    const r=await api('pushBoard',A.code,A.key,json,A.lti&&QS.set?QS.set.qs[0].prompt:$('promptIn').value);A.version=r.version;A.sent=json;remember();
+    if(A.lti&&A.flags.max!==totalPts())await pushFlags({max:totalPts()});
     $('sendStatus').textContent=(A.lti?'Saved for students at ':'Sent to class at ')+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
     A.order.forEach(sid=>grade(A.answers[sid]));drawAnswers();
   }catch(e){$('sendStatus').textContent='Not sent';flash(e.message,true);}
@@ -2156,6 +2430,20 @@ async function newQuestion(blank){
 /* what the answer card reports: the voice-leading flags, and for dictation how much matches */
 function grade(a){
   if(!a.board)return;
+  if(A.lti&&QS.set){                                         // every question: flags, dictation match and the rubric
+    const ans=toAns(a.board,QS.set);a.ans=ans;a.issues=[];let r=0,t=0,ex=0,dict=false;
+    a.rub=QS.set.qs.map((q,i)=>{
+      const b=ans[i];const iss=checkVoices(b);if(iss)a.issues.push(...iss);
+      if(q.board.hideNotes){const m=matchScore(b,q.board);r+=m.right;t+=m.total;ex+=m.extra;dict=true;}
+      const sc=rubricScore(b,q);return sc&&!sc.none?sc:null;
+    });
+    if(!a.issues.length&&!QS.set.qs.some(q=>q.board.vmode==='four'&&q.board.staves==='grand'))a.issues=null;
+    a.match=dict?{right:r,total:t,extra:ex}:null;a.heard=Math.max(0,...ans.map(b=>b.heard||0));
+    const scored=a.rub.filter(Boolean);
+    a.suggest=scored.length===QS.set.qs.length?Math.round(scored.reduce((s,x)=>s+x.pts,0)*2)/2:null;
+    a.partial=scored.length&&a.suggest==null?Math.round(scored.reduce((s,x)=>s+x.pts,0)*2)/2:null;
+    return;
+  }
   const b=parseBoard(a.board),orig=A.sent?parseBoard(A.sent):null;
   a.issues=checkVoices(b);a.match=orig&&orig.hideNotes?matchScore(b,orig):null;a.heard=b.heard||0;
 }
@@ -2176,7 +2464,10 @@ async function pollAnswers(){
 }
 const shownName=a=>$('hideNames').checked?'Student '+a.n:a.name;
 /* a student's answer with the teacher's pen marks laid on top */
-function withMarks(a){const b=parseBoard(a.board);b.ink=b.ink.concat(a.marks.ink);b.labels=b.labels.concat(a.marks.labels);return b;}
+function withMarks(a){
+  if(A.lti&&a.ans){const b=clone(a.ans[QS.cur]||emptyBoard()),mk=(a.qmarks||[])[QS.cur];if(mk){b.ink=b.ink.concat(mk.ink);b.labels=b.labels.concat(mk.labels);}return b;}
+  const b=parseBoard(a.board);b.ink=b.ink.concat(a.marks.ink);b.labels=b.labels.concat(a.marks.labels);return b;
+}
 const submitted=()=>A.order.map(sid=>A.answers[sid]).filter(a=>a.board);
 function drawAnswers(){
   const box=$('answers');let done=0;const tally={};
@@ -2194,7 +2485,8 @@ function drawAnswers(){
       const n=a.issues?a.issues.length:0,bits=[(a.count>1?`Submitted ${a.count}× · last `:'Submitted ')+clock(a.ts)];
       if(a.match)bits.push(`${a.match.right} of ${a.match.total} right`+(a.match.extra?`, ${a.match.extra} extra`:'')+(a.heard?` · heard ${a.heard}×`:''));
       if(a.issues)bits.push(n?`${n} flag${n>1?'s':''}`:'no flags');
-      if(A.lti&&a.score!=null)bits.unshift(`${a.score}/${A.flags.max||10}`+(a.posted?' ✓ in Schoology':' · not posted'));
+      if(A.lti&&a.score!=null)bits.unshift(`${a.score}/${totalPts()}`+(a.posted?' ✓ in Schoology':' · not posted'));
+      else if(A.lti&&a.suggest!=null)bits.unshift(`rubric: ${a.suggest}/${totalPts()}`);
       a.st.classList.toggle('graded',A.lti&&a.score!=null);
       a.st.textContent=bits.join(' · ');
       a.st.classList.toggle('flagged',n>0||(!!a.match&&(a.match.right<a.match.total||a.match.extra>0)));
@@ -2215,16 +2507,22 @@ function loadAnswer(a){
   setBoard(withMarks(a));
   $('viewingName').textContent='Showing: '+shownName(a)+' (write on it with the pen)';
   const list=submitted();$('btnPrev').disabled=$('btnNext').disabled=list.length<2;
-  if(A.lti){$('scoreIn').value=a.score!=null?a.score:'';$('scoreIn').max=A.flags.max||10;$('scoreMax').textContent=A.flags.max||10;}
+  if(A.lti){
+    const max=totalPts();$('scoreIn').max=max;$('scoreMax').textContent=max;
+    $('scoreIn').value=a.score!=null?a.score:(a.suggest!=null?a.suggest:'');
+    $('suggestHint').textContent=a.suggest!=null?(a.score!=null&&a.score!==a.suggest?`rubric says ${a.suggest}`:a.score==null?'rubric suggestion':''):(a.partial!=null?`rubric covers ${a.partial} pts; add the rest`:'');
+    drawQBar();
+  }
 }
 /* Schoology assessments: save a score and send it to the gradebook, then move to the next ungraded answer */
 async function postGrade(){
   const a=A.viewing;if(!a||!A.lti)return;
-  const max=+(A.flags.max||10),raw=$('scoreIn').value.trim(),v=parseFloat(raw);
+  const max=totalPts(),raw=$('scoreIn').value.trim(),v=parseFloat(raw);
   if(raw===''||!(v>=0&&v<=max)){flash(`Enter a score from 0 to ${max}.`);$('scoreIn').focus();return;}
   $('btnGrade').disabled=true;$('btnGrade').textContent='Posting…';
   try{
-    const r=await api('ltiGrade',A.code,a.sid,v,max);
+    const detail=QS.set?{qs:QS.set.qs.map((q,i)=>{const r=a.rub&&a.rub[i];return{n:i+1,prompt:q.prompt,of:+q.pts||0,pts:r?r.pts:null,lines:r?r.lines:null};})}:null;
+    const r=await api('ltiGrade',A.code,a.sid,v,max,detail?JSON.stringify(detail):'');
     a.score=v;a.posted=r.posted;drawAnswers();
     if(r.posted){
       const next=submitted().find(x=>x!==a&&x.score==null);
@@ -2236,7 +2534,7 @@ async function postGrade(){
 }
 function viewAnswer(a){
   stopPlay();closeEditor();
-  if(!A.viewing){A.myBoard=JSON.stringify(B.board);A.myMode=B.mode;}
+  if(!A.viewing){syncCur();A.myBoard=JSON.stringify(B.board);A.myMode=B.mode;}
   A.viewing=a;loadAnswer(a);setRead(false,true);
   $('viewing').style.display='flex';show('btnSpot',true);
   $('boardCard').scrollIntoView({behavior:'smooth',block:'start'});
@@ -2246,12 +2544,15 @@ function backToMine(){
   stopPlay();closeEditor();
   if(A.role==='student'){leaveView();return;}
   if(!A.viewing)return;
-  const a=A.viewing;A.viewing=null;setRead(false,false);B.mode=A.myMode||'note';setBoard(parseBoard(A.myBoard));$('viewing').style.display='none';
+  const a=A.viewing;A.viewing=null;setRead(false,false);B.mode=A.myMode||'note';
+  if(A.lti&&QS.set){setBoard(clone(QS.set.qs[QS.cur].board));$('promptIn').value=QS.set.qs[QS.cur].prompt;}else setBoard(parseBoard(A.myBoard));
+  $('viewing').style.display='none';drawQBar();
   if(a.stale)drawAnswers();
 }
 async function sendBack(){
   const a=A.viewing;if(!a)return;closeEditor();
-  const json=JSON.stringify(B.board);if(json.length>MAX_BOARD){flash('This is too large to send. Clear some of the pen marks and try again.',true);return;}
+  const json=A.lti&&a.ans?JSON.stringify({set:1,ans:a.ans.map((b,i)=>{const c=clone(b),mk=(a.qmarks||[])[i];if(mk){c.ink=c.ink.concat(mk.ink);c.labels=c.labels.concat(mk.labels);}return c;})}):JSON.stringify(B.board);
+  if(json.length>MAX_BOARD){flash('This is too large to send. Clear some of the pen marks and try again.',true);return;}
   $('btnSendBack').disabled=true;
   try{await api('sendFeedback',A.code,A.key,a.sid,json);flash('Sent back to '+a.name+'.');}catch(e){flash(e.message,true);}
   $('btnSendBack').disabled=false;
@@ -2308,13 +2609,16 @@ async function downloadAll(){
 function showIssues(){
   const box=$('issues');
   if(A.role!=='teacher'){box.classList.add('hide');return;}
-  const list=checkVoices(B.board),m=A.viewing?A.viewing.match:null;
-  if(!list&&!m){box.classList.add('hide');return;}
+  const list=checkVoices(B.board),rub=A.lti&&A.viewing&&A.viewing.rub?A.viewing.rub[QS.cur]:null;
+  const m=A.viewing&&!(A.lti&&QS.set)?A.viewing.match:null;
+  if(!list&&!m&&!rub){box.classList.add('hide');return;}
   box.classList.remove('hide');box.innerHTML='';
   const line=t=>{const h=document.createElement('b');h.textContent=t;h.style.display='block';box.appendChild(h);};
   if(m)line(`Dictation: ${m.right} of ${m.total} notes right`+(m.extra?`, ${m.extra} extra`:'')+(A.viewing.heard?`, after ${A.viewing.heard} hearing${A.viewing.heard>1?'s':''}`:''));
+  if(rub){line(`Rubric for Q${QS.cur+1}: ${rub.pts} of ${rub.of} pts (${rub.raw} of ${rub.rawMax} rubric points)`);
+    if(rub.lines.length){const ul=document.createElement('ul');rub.lines.forEach(t=>{const li=document.createElement('li');li.textContent=t;ul.appendChild(li);});ul.style.marginBottom='8px';box.appendChild(ul);}}
   if(list)line(list.length?`Part-writing check, read in ${list.keyName}: ${list.length} flag${list.length>1?'s':''}`:`Part-writing check, read in ${list.keyName}: nothing flagged`);
-  box.classList.toggle('clean',!(list&&list.length)&&!(m&&(m.right<m.total||m.extra)));
+  box.classList.toggle('clean',!(list&&list.length)&&!(m&&(m.right<m.total||m.extra))&&!(rub&&rub.lines.length));
   if(list&&list.length){const ul=document.createElement('ul');list.slice(0,12).forEach(i=>{const li=document.createElement('li');li.textContent=i.text.charAt(0).toUpperCase()+i.text.slice(1)+(i.sev==='C'?' · lesser error':'');ul.appendChild(li);});
     if(list.length>12){const li=document.createElement('li');li.textContent=`…and ${list.length-12} more`;ul.appendChild(li);}box.appendChild(ul);}
 }
@@ -2392,6 +2696,7 @@ function takeBoard(r,force){
   if(r.flags){A.flags=r.flags;syncFlags();tickTimer();}
   if(fresh){A.fb=null;$('fbNote').style.display='none';}
   if(r.fb&&r.fb.ts>A.fbTs){A.fb=r.fb.board;A.fbTs=r.fb.ts;if(A.fbTs>A.fbSeen&&A.view!=='fb')$('fbNote').style.display='flex';}
+  if(r.grade!==undefined&&JSON.stringify(r.grade)!==JSON.stringify(A.grade||null)){A.grade=r.grade;paintGrade();}
   if(r.spot&&r.spot.id&&r.spot.id!==A.spotSeen){A.spot=r.spot;A.spotSeen=r.spot.id;showSpot();}
   if(r.version==null||r.board==null)return;
   A.version=r.version;A.teacherBoard=r.board;A.prompt=r.prompt||'';
@@ -2401,34 +2706,41 @@ function takeBoard(r,force){
   remember();
 }
 function showPrompt(){
+  if(A.lti&&S.set){const q=S.set.qs[QS.cur]||S.set.qs[0];A.prompt=(S.set.qs.length>1?`Question ${QS.cur+1}. `:'')+(q.prompt||'');}
   $('promptOut').textContent=A.prompt||(A.version?'':'Waiting for your teacher to send a board…');
   $('promptOut').style.display=$('promptOut').textContent?'block':'none';
-  const dict=!!A.teacherBoard&&parseBoard(A.teacherBoard).hideNotes;
+  const dict=A.lti&&S.set?!!(S.set.qs[QS.cur]||{board:{}}).board.hideNotes:!!A.teacherBoard&&parseBoard(A.teacherBoard).hideNotes;
   show('btnHear',dict);
 }
 function loadTeacherBoard(){
   stopPlay();if(A.view!=='mine')leaveView();
-  A.heard=0;setBoard(studentCopy(A.teacherBoard));A.dirty=false;showPrompt();
+  A.heard=0;
+  if(A.lti){S.set=toSet(A.teacherBoard,A.prompt);S.ans=toAns(null,S.set);QS.cur=0;setBoard(S.ans[0]);drawQBar();}
+  else setBoard(studentCopy(A.teacherBoard));
+  A.dirty=false;showPrompt();
   $('newBoardNote').style.display='none';if(!A.flags.frozen)$('submitStatus').textContent='Not submitted yet';
   autosave();
 }
 /* dictation: play the teacher's hidden notes */
 function hearIt(){
   if(playBus){stopPlay();return;}
-  if(!playEvents(soundEvents(parseBoard(A.teacherBoard)))){flash('There is nothing to hear yet.');return;}
-  A.heard++;B.board.heard=A.heard;$('btnHear').textContent='■ Stop';autosave();
+  const src=A.lti&&S.set?S.set.qs[QS.cur].board:parseBoard(A.teacherBoard);
+  if(!playEvents(soundEvents(src))){flash('There is nothing to hear yet.');return;}
+  A.heard++;B.board.heard=(B.board.heard||0)+1;$('btnHear').textContent='■ Stop';autosave();
 }
 /* looking at something other than your own work: feedback, or the answer being shown to the class */
 function enterView(kind,board,title){
   stopPlay();closeEditor();
-  if(A.view==='mine')A.myBoard=JSON.stringify(B.board);
+  if(A.view==='mine'){syncStu();A.myBoard=JSON.stringify(B.board);}
   A.view=kind;setBoard(board);setRead(true,false);
   $('viewingName').textContent=title;$('btnBack').textContent='Back to my work';$('viewing').style.display='flex';
 }
 function leaveView(){
-  if(A.view==='mine')return;A.view='mine';setRead(false,false);setBoard(parseBoard(A.myBoard));$('viewing').style.display='none';
+  if(A.view==='mine')return;A.view='mine';setRead(false,false);
+  setBoard(A.lti&&S.ans.length?S.ans[QS.cur]:parseBoard(A.myBoard));$('viewing').style.display='none';
 }
-function showFeedback(){if(!A.fb)return;A.fbSeen=A.fbTs;$('fbNote').style.display='none';enterView('fb',parseBoard(A.fb),'Feedback from your teacher');remember();}
+function showFeedback(){if(!A.fb)return;A.fbSeen=A.fbTs;$('fbNote').style.display='none';
+  enterView('fb',A.lti?fbBoard(QS.cur):parseBoard(A.fb),'Feedback from your teacher'+(A.lti&&S.set&&S.set.qs.length>1?' (switch questions with the tabs)':''));remember();}
 function showSpot(){if(!A.spot||!A.flags.spot)return;enterView('spot',parseBoard(A.spot.board),'Your teacher is showing '+(A.spot.label?A.spot.label+'’s answer':'a classmate’s answer'));}
 async function pollBoard(){
   try{
@@ -2441,7 +2753,8 @@ async function pollBoard(){
 async function submit(){
   flushInk();
   if(A.view!=='mine')leaveView();closeEditor();
-  const json=JSON.stringify(B.board);
+  syncStu();
+  const json=A.lti&&S.ans.length?JSON.stringify({set:1,ans:S.ans}):JSON.stringify(B.board);
   if(json.length>MAX_BOARD){flash('This answer is too large to send. Clear some of the pen marks and try again.',true);return;}
   $('btnSubmit').disabled=true;$('submitStatus').textContent='Sending…';
   try{const r=await api('submitAnswer',A.code,A.sid,json);$('submitStatus').textContent=(r.n>1?`Submitted again (${r.n}×) at `:'Submitted at ')+clock(r.ts)+'. You can keep working and submit again.';}
@@ -2581,10 +2894,7 @@ $('btnCompareClose').addEventListener('click',()=>setCompare(false));
 $('btnAllPdf').addEventListener('click',downloadAll);
 $('btnGrade').addEventListener('click',postGrade);
 $('scoreIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();postGrade();}});
-$('maxIn').addEventListener('change',e=>{
-  const v=Math.max(1,Math.min(1000,Math.round(+e.target.value)||10));e.target.value=v;
-  pushFlags({max:v}).then(()=>{drawAnswers();flash(`Scores are now out of ${v}. Grades already posted keep the score they were sent with.`);});
-});
+$('btnRubric').addEventListener('click',openGradeDetail);
 $('hideNames').addEventListener('change',()=>{drawAnswers();if(A.viewing)loadAnswer(A.viewing);});
 $('codePill').addEventListener('click',openJoin);
 $('btnLeave').addEventListener('click',leave);
@@ -2630,14 +2940,14 @@ async function ltiBoot(token){
   catch(e){flash(e.message,true);return;}
   A.lti=s;flash('');
   let me=null;try{me=JSON.parse(ss.get('lnb_me')||'null');}catch(e){}
-  const saved=me&&me.code===token?ss.get('lnb_board'):null;      // a reload keeps unsaved work
+  const saved=me&&me.code===token?ss.get(s.role==='teacher'?'lnb_set':'lnb_ans'):null;      // a reload keeps unsaved work
   const a=s.assessment||{version:0,board:'',prompt:'',flags:{}};
   A.flags=Object.assign({},A.flags,a.flags||{});
   if(s.role==='teacher'){
     Object.assign(A,{role:'teacher',code:token,key:'lti',url:'',version:a.version||0,sent:a.board||''});
+    QS.set=toSet(saved||a.board,a.prompt);QS.cur=0;
     openBoard();
-    if(saved)setBoard(parseBoard(saved));else if(a.board)setBoard(parseBoard(a.board));
-    $('promptIn').value=saved&&me.prompt!=null?me.prompt:(a.prompt||'');
+    setBoard(clone(QS.set.qs[0].board));$('promptIn').value=QS.set.qs[0].prompt;drawQBar();
     $('btnSend').textContent='Save for students';
     $('sendStatus').textContent=a.version?'Saved earlier. Changes are saved when you press Save for students.':'Not saved yet. Set up the board, then press Save for students.';
     $('promptIn').placeholder='Task for students, e.g. Realize the figured bass in four voices';
@@ -2647,8 +2957,9 @@ async function ltiBoot(token){
     Object.assign(A,{role:'student',code:token,sid:s.uid,name:s.name});
     openBoard();B.onChange=studentChanged;
     takeBoard(Object.assign({round:0},a),true);
-    if(saved){setBoard(parseBoard(saved));A.dirty=true;}
-    else if(s.mine&&s.mine.board){setBoard(parseBoard(s.mine.board));A.dirty=true;}
+    const work=saved||(s.mine&&s.mine.board);
+    if(work){S.ans=toAns(work,S.set);QS.cur=0;setBoard(S.ans[0]);A.dirty=true;showPrompt();drawQBar();}
+    A.grade=s.grade||null;paintGrade();
     if(s.mine&&s.mine.ts&&!A.flags.frozen)$('submitStatus').textContent=`You submitted at ${clock(s.mine.ts)} on ${new Date(s.mine.ts).toLocaleDateString([], {month:'short',day:'numeric'})}. You can change it and submit again.`;
     if(!a.version)$('promptOut').textContent='Your teacher has not set up this assessment yet. This page checks every few seconds.';
     pollBoard();
