@@ -143,7 +143,18 @@ button.chip.code:hover{border-color:var(--ink)}
 .issues.clean{background:var(--good-lt);color:var(--good)}
 .issues ul{margin:6px 0 0 18px}
 .issues li{margin:2px 0}
+.issues li.hl{cursor:pointer;border-radius:6px;padding:1px 6px;margin-left:-6px}
+.issues li.hl:hover{background:rgba(17,20,27,.06)}
+.issues li.hl:focus-visible{outline:2px solid var(--accent)}
+.issues li.on{background:rgba(224,49,49,.13);font-weight:700}
 .tally{font-weight:600;color:var(--warn-tx)!important}
+.tally .chip.pat{cursor:pointer;margin:3px 4px 3px 0;font-size:.78rem;padding:5px 12px;color:var(--ink)}
+.tally .chip.pat:hover{border-color:var(--bad)}
+.tally .chip.pat.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+.ans.dim{opacity:.35}
+.ans.pat{border-color:var(--bad);box-shadow:0 0 0 3px rgba(224,49,49,.12)}
+.ans .st.rev{color:#1d3bb3}
+.issues li.fixed{color:var(--good);text-decoration:line-through;text-decoration-thickness:1px}
 .ans.picked{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-lt)}
 .ans .st.flagged{color:var(--warn-tx)}
 .cmp{display:grid;gap:12px;margin-top:14px}
@@ -168,6 +179,7 @@ button.chip.code:hover{border-color:var(--ink)}
 .zoombar .stepper span{min-width:3.4em;text-align:center}
 .board-scroll.zoomed{overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:10px;overscroll-behavior:contain}
 #mainBoard svg.ink{touch-action:pan-x pan-y}
+#mainBoard.selecting svg.ink{touch-action:none}
 .chip.spot{background:var(--accent);color:#fff;border-color:var(--accent)}
 body.present .top,body.present #teacherRow,body.present #optRows,body.present #answersCard,body.present #compareCard,body.present #demoNote,body.present #issues,body.present .savebar,body.present #zoomHint,body.present #btnMidi{display:none!important}
 body.present main{max-width:none;padding-top:10px}
@@ -340,6 +352,10 @@ body.lti .no-lti{display:none!important}
         <button type="button" class="btn no-lti" id="btnTimer">Start timer</button>
         <button type="button" class="btn" id="btnFreeze" aria-pressed="false">Freeze answers</button>
         <label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
+        <label class="chk lti-only" title="When you send work back or grade it, students see the part-writing flags on their own work and can tap each one to see the notes"><input type="checkbox" id="showFlagsChk"> Students see flags on returned work</label>
+        <label class="chk lti-only" title="Practice: students see the flags live while they write, and can tap them"><input type="checkbox" id="practiceChk"> Practice mode: flags while they work</label>
+        <label class="chk lti-only" title="After you send work back or grade it, students may fix it and submit again"><input type="checkbox" id="revChk" checked> Allow revisions</label>
+        <label class="chk lti-only" id="revPctRow" title="When a student revises returned work, the suggested score gives back this share of the points they won back">Revision credit <input type="number" id="revPctIn" min="0" max="100" step="5" value="50">%</label>
         <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
       </div>
     </div>
@@ -719,7 +735,8 @@ function drawInk(inkSvg,board){
   inkSvg.querySelectorAll('path:not([data-ui]),text:not([data-ui])').forEach(p=>p.remove());
   const first=inkSvg.firstChild;                             // keep helper shapes (ghost note, selection ring) on top
   board.ink.forEach(s=>{if(s&&s.p&&s.p.length>=2)inkSvg.insertBefore(strokePath(s),first);});
-  (board.labels||[]).forEach(l=>{if(B.editor&&B.editor.old===l&&inkSvg===B.inkSvg)return;inkSvg.insertBefore(labelNode(l),first);});   // the label being edited shows as a preview instead
+  (board.labels||[]).forEach((l,i)=>{if(B.editor&&B.editor.old===l&&inkSvg===B.inkSvg)return;const n=labelNode(l);if(inkSvg===B.inkSvg)n.dataset.li=i;inkSvg.insertBefore(n,first);});   // the label being edited shows as a preview instead
+  if(inkSvg===B.inkSvg)paintLabelSel();
 }
 /* A read-only picture of a board (answer thumbnails, compare, download all). */
 function drawStatic(host,board){
@@ -810,7 +827,8 @@ function checkVoices(board){
   const loc=slot=>`m. ${Math.floor(slot/g.bar)+1}, beat ${Math.floor((slot%g.bar)/g.beat)+1}`;
   const slots=[...new Set([].concat(...VK.map(v=>by[v].map(e=>e.slot))))].sort((a,b)=>a-b);
   // each moment: the four sounding notes (as MIDI numbers, with the written pitch alongside)
-  const M=slots.map(slot=>{const un={},dia={};VK.forEach(v=>{const e=at(v,slot);un[v]=e?e.midi:null;dia[v]=e?e.d:null;});return{slot,un,dia,full:VK.every(v=>un[v]!=null)};});
+  const M=slots.map(slot=>{const un={},dia={},ev={};VK.forEach(v=>{const e=at(v,slot);un[v]=e?e.midi:null;dia[v]=e?e.d:null;ev[v]=e||null;});return{slot,un,dia,ev,full:VK.every(v=>un[v]!=null)};});
+  const NT=(m,vs)=>vs.filter(v=>m.ev[v]).map(v=>({v,slot:m.ev[v].slot,d:m.ev[v].d}));   // the written notes of some voices at a moment
   // key: the signature gives a major key and its relative minor; the last (else first) full chord decides which
   const k=keyOf(board),majT=((k.n*7)%12+12)%12,minT=(majT+9)%12;
   M.forEach(m=>{m.chord=m.full?identifyChord(VK.map(v=>m.un[v]),m.un.B,majT):null;});
@@ -823,7 +841,7 @@ function checkVoices(board){
     c.isVI=minor?rel(c)===8&&c.q==='maj':rel(c)===9&&c.q==='min';c.isVii=rel(c)===11&&dimish(c);
     c.isSec=(rel(c)===2&&(c.q==='maj'||c.q==='dom7'))||(rel(c)===6&&dimish(c));
   });
-  const issues=[],add=(sev,msg,where)=>issues.push({sev,kind:errCategory(msg),text:msg+' ('+where+')',slot:CUR_SLOT});
+  const issues=[],add=(sev,msg,where,notes)=>issues.push({sev,kind:errCategory(msg),text:msg+' ('+where+')',slot:CUR_SLOT,notes:notes||[]});
   let CUR_SLOT=0;issues.M=M;
   const ltKey=(T+11)%12,ltSec=(T+6)%12;
 
@@ -831,42 +849,44 @@ function checkVoices(board){
   M.forEach(m=>{
     CUR_SLOT=m.slot;
     const un=m.un,here=loc(m.slot),present=VK.filter(v=>un[v]!=null),notes=present.map(v=>un[v]);
-    [['S','A'],['A','T']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]-un[l]>12)add('chord',`more than an octave between ${h} and ${l}`,here);});
-    [['S','A'],['A','T'],['T','B']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]<un[l])add('chord',`crossed voices (${h}/${l})`,here);});
+    [['S','A'],['A','T']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]-un[l]>12)add('chord',`more than an octave between ${h} and ${l}`,here,NT(m,[h,l]));});
+    [['S','A'],['A','T'],['T','B']].forEach(([h,l])=>{if(un[h]!=null&&un[l]!=null&&un[h]<un[l])add('chord',`crossed voices (${h}/${l})`,here,NT(m,[h,l]));});
     if(!m.full)return;
     const c=m.chord;
-    if(!c){add('chord','the four notes are not a triad or seventh chord',here);return;}
+    if(!c){add('chord','the four notes are not a triad or seventh chord',here,NT(m,VK));return;}
     const pcs=c.pcs,cnt=p=>notes.filter(n=>pcOf(n)===p).length,names=['root','third','fifth','seventh'];
-    (c.inv==='root'?(c.is7?[0,1,3]:[0,1]):(c.is7?[0,1,2,3]:[0,1,2])).forEach(i=>{if(!cnt(pcs[i]))add('chord',`missing the ${names[i]}`,here);});
+    (c.inv==='root'?(c.is7?[0,1,3]:[0,1]):(c.is7?[0,1,2,3]:[0,1,2])).forEach(i=>{if(!cnt(pcs[i]))add('chord',`missing the ${names[i]}`,here,NT(m,VK));});
     const lts=[ltKey];if(c.isSec)lts.push(ltSec);
-    lts.forEach(p=>{if(pcs.includes(p)&&cnt(p)>1)add('chord','doubled leading tone',here);});
-    if(c.is7&&cnt(pcs[3])>1)add('chord','doubled chordal 7th',here);
-    if(c.inv==='second'&&!c.is7&&cnt(pcs[2])<2)add('chord','incorrect doubling of a 6/4 chord (double the bass)',here);
+    const withPc=p=>NT(m,VK.filter(v=>pcOf(un[v])===p));
+    lts.forEach(p=>{if(pcs.includes(p)&&cnt(p)>1)add('chord','doubled leading tone',here,withPc(p));});
+    if(c.is7&&cnt(pcs[3])>1)add('chord','doubled chordal 7th',here,withPc(pcs[3]));
+    if(c.inv==='second'&&!c.is7&&cnt(pcs[2])<2)add('chord','incorrect doubling of a 6/4 chord (double the bass)',here,NT(m,VK));
   });
 
   /* ── voice leading between one moment and the next ── */
   for(let i=1;i<M.length;i++){
     CUR_SLOT=M[i].slot;
     const prev=M[i-1].un,cur=M[i].un,pd=M[i-1].dia,cd=M[i].dia,pi=M[i-1].chord,ci=M[i].chord,here='into '+loc(M[i].slot);
-    const both=v=>prev[v]!=null&&cur[v]!=null,D=m=>add('D',m,here),C=m=>add('C',m,here);
+    const two=vs=>NT(M[i-1],vs).concat(NT(M[i],vs));          // the voices' notes on both sides of the move
+    const both=v=>prev[v]!=null&&cur[v]!=null,D=(m,vs)=>add('D',m,here,two(vs)),C=(m,vs)=>add('C',m,here,two(vs));
     // D1. parallel / beat-to-beat 5ths, 8ves, unisons (including contrary motion)
     VL_PAIRS.forEach(([h,l])=>{
       if(!both(h)||!both(l)||cur[h]===prev[h]||cur[l]===prev[l])return;
       const pI=Math.abs(prev[h]-prev[l])%12,cI=Math.abs(cur[h]-cur[l])%12;
-      if(pI===cI&&(pI===7||pI===0)){const contrary=Math.sign(cur[h]-prev[h])!==Math.sign(cur[l]-prev[l]);D(`${contrary?'contrary-motion':'parallel'} ${pI===7?'5ths':'8ves/unisons'} (${h}-${l})`);}
+      if(pI===cI&&(pI===7||pI===0)){const contrary=Math.sign(cur[h]-prev[h])!==Math.sign(cur[l]-prev[l]);D(`${contrary?'contrary-motion':'parallel'} ${pI===7?'5ths':'8ves/unisons'} (${h}-${l})`,[h,l]);}
     });
     // D2. uncharacteristic leaps (augmented 2nd, tritone, more than a 5th)
     VK.forEach(v=>{
       if(!both(v))return;
       const ad=Math.abs(cur[v]-prev[v]),aug2=Math.abs(cd[v]-pd[v])===1&&ad===3,octBass=v==='B'&&ad===12;
-      if(ad===6||aug2||(ad>7&&!octBass))D(`uncharacteristic leap in ${VFULL[v]} (${aug2?'augmented 2nd':ad===6?'tritone':'larger than a 5th'})`);
+      if(ad===6||aug2||(ad>7&&!octBass))D(`uncharacteristic leap in ${VFULL[v]} (${aug2?'augmented 2nd':ad===6?'tritone':'larger than a 5th'})`,[v]);
     });
     // D3. chordal 7th must resolve down by step (may rise by step only in i–V4/3–i6)
     if(pi&&pi.is7)VK.forEach(v=>{
       if(!both(v)||pcOf(prev[v])!==pi.pcs[3])return;
       const d=cur[v]-prev[v];let ok=d===-1||d===-2;
       if(!ok&&(d===1||d===2)&&pi.isV&&pi.fig==='4/3'&&ci&&ci.isTonic&&ci.fig==='6'&&i>=2&&M[i-2].chord&&M[i-2].chord.isTonic)ok=true;
-      if(!ok)D(`chordal 7th unresolved in ${VFULL[v]}`);
+      if(!ok)D(`chordal 7th unresolved in ${VFULL[v]}`,[v]);
     });
     // D4. leading tone in an outer voice
     ['S','B'].forEach(v=>{
@@ -875,19 +895,19 @@ function checkVoices(board){
       if(p===ltKey){
         const held=pi&&ci&&ci.rootPC===pi.rootPC&&d===0;                // e.g. V → V7
         const early=pi&&ci&&pi.isV&&ci.isVI&&i<=4&&d===-2;               // I–V–vi: 8–7–6 early in the phrase
-        if(!((d===1&&pcOf(cur[v])===T)||held||early))D(`leading tone unresolved in ${VFULL[v]}`);
+        if(!((d===1&&pcOf(cur[v])===T)||held||early))D(`leading tone unresolved in ${VFULL[v]}`,[v]);
       }
-      if(pi&&pi.isSec&&p===ltSec&&!(d===1&&pcOf(cur[v])===(T+7)%12))D(`secondary leading tone unresolved in ${VFULL[v]}`);
+      if(pi&&pi.isSec&&p===ltSec&&!(d===1&&pcOf(cur[v])===(T+7)%12))D(`secondary leading tone unresolved in ${VFULL[v]}`,[v]);
     });
     // C1. unequal fifths (d5 → P5)
     VL_PAIRS.forEach(([h,l])=>{
       if(!both(h)||!both(l))return;
       const pI=Math.abs(prev[h]-prev[l])%12,cI=Math.abs(cur[h]-cur[l])%12;
       if(pI!==6||cI!==7)return;
-      if(l==='B'){C(`unequal 5ths d5→P5 with the bass (${h}-B)`);return;}
+      if(l==='B'){C(`unequal 5ths d5→P5 with the bass (${h}-B)`,[h,l]);return;}
       if(Math.sign((cur[h]-prev[h])+(cur[l]-prev[l]))>0){
         const passing=pi&&ci&&ci.isTonic&&ci.fig==='6'&&i>=2&&M[i-2].chord&&M[i-2].chord.isTonic&&((pi.isV&&pi.fig==='4/3')||(pi.isVii&&pi.fig==='6'));
-        if(!passing)C(`ascending unequal 5ths d5→P5 (${h}-${l})`);
+        if(!passing)C(`ascending unequal 5ths d5→P5 (${h}-${l})`,[h,l]);
       }
     });
     // C2. hidden / direct 5ths & 8ves in the outer voices (leap in the soprano)
@@ -895,13 +915,13 @@ function checkVoices(board){
       const dS=cur.S-prev.S,dB=cur.B-prev.B;
       if(dS!==0&&dB!==0&&Math.sign(dS)===Math.sign(dB)){
         const pI=Math.abs(prev.S-prev.B)%12,cI=Math.abs(cur.S-cur.B)%12;
-        if((cI===7||cI===0)&&pI!==cI&&Math.abs(dS)>2)C(`${Math.abs(dB)>2?'direct':'hidden'} ${cI===7?'5th':'8ve'} in the outer voices`);
+        if((cI===7||cI===0)&&pI!==cI&&Math.abs(dS)>2)C(`${Math.abs(dB)>2?'direct':'hidden'} ${cI===7?'5th':'8ve'} in the outer voices`,['S','B']);
       }
     }
     // C3. overlapping voices
-    [['S','A'],['A','T'],['T','B']].forEach(([h,l])=>{if(both(h)&&both(l)&&(cur[l]>prev[h]||cur[h]<prev[l]))C(`overlapping voices (${h}/${l})`);});
+    [['S','A'],['A','T'],['T','B']].forEach(([h,l])=>{if(both(h)&&both(l)&&(cur[l]>prev[h]||cur[h]<prev[l]))C(`overlapping voices (${h}/${l})`,[h,l]);});
     // C4. chordal 7th approached by a descending leap of a 4th or more
-    if(ci&&ci.is7)VK.forEach(v=>{if(both(v)&&pcOf(cur[v])===ci.pcs[3]&&prev[v]-cur[v]>=5)C(`chordal 7th approached by a descending leap (${VFULL[v]})`);});
+    if(ci&&ci.is7)VK.forEach(v=>{if(both(v)&&pcOf(cur[v])===ci.pcs[3]&&prev[v]-cur[v]>=5)C(`chordal 7th approached by a descending leap (${VFULL[v]})`,[v]);});
   }
   issues.keyName=`${k.vex.replace('#','♯').replace(/b$/,'♭')} major`;
   if(minor)issues.keyName=k.label.split(' / ')[1];
@@ -987,6 +1007,9 @@ function boardInit(){
   B.ringG=svgEl('g',{'pointer-events':'none','data-ui':1});B.inkSvg.appendChild(B.ringG);
   B.ring=svgEl('ellipse',{rx:13,ry:11,fill:'none',stroke:ACCENT,'stroke-width':2.4,opacity:0,'pointer-events':'none','data-ui':1});B.inkSvg.appendChild(B.ring);
   B.caret=svgEl('path',{d:'M0 0',fill:ACCENT,opacity:0,'pointer-events':'none','data-ui':1});B.inkSvg.appendChild(B.caret);
+  B.hlG=svgEl('g',{'pointer-events':'none','data-ui':1});B.inkSvg.appendChild(B.hlG);
+  B.labRing=svgEl('rect',{fill:ACCENT,'fill-opacity':.07,stroke:ACCENT,'stroke-width':1.6,'stroke-dasharray':'5 3',rx:4,opacity:0,'pointer-events':'none','data-ui':1});B.inkSvg.appendChild(B.labRing);
+  B.inkSvg.addEventListener('dblclick',e=>{if(B.mode!=='select'||B.readOnly)return;const p=pt(e),i=labelAt(p);if(i<0)return;e.preventDefault();B.labSel=null;paintLabelSel();openEditor(p);});
   B.inkSvg.addEventListener('pointerdown',onDown);
   B.inkSvg.addEventListener('pointermove',onMove);
   B.inkSvg.addEventListener('pointerup',onUp);
@@ -996,12 +1019,13 @@ function boardInit(){
   zoomInit();redraw();
 }
 function redraw(){
+  if(B.hlG)B.hlG.innerHTML='';B.hlKey=null;
   B.g=drawNotation(B.nHost,B.board);B.inkSvg.setAttribute('viewBox',`0 0 ${W} ${B.g.H}`);drawInk(B.inkSvg,B.board);
   $('keySel').value=B.board.key;$('stavesSel').value=B.board.staves;$('meterSel').value=B.board.meter;$('measCount').textContent=B.board.measures;
   $('numbersChk').checked=B.board.numbers!==false;$('meterChk').checked=B.board.showMeter!==false;$('lockChk').checked=!!B.board.lock;$('hideChk').checked=!!B.board.hideNotes;
   paintSel();paintCaret();paintDock();showIssues();
 }
-function setBoard(b,keepHistory){closeEditor();dropInk();B.board=b;setSel([]);B.cursor=0;if(!keepHistory)B.history=[];redraw();}
+function setBoard(b,keepHistory){closeEditor();dropInk();B.board=b;setSel([]);B.labSel=null;B.labDrag=null;B.cursor=0;if(!keepHistory)B.history=[];redraw();}
 function snapshot(){B.history.push(JSON.stringify(B.board));if(B.history.length>60)B.history.shift();}
 function changed(){if(B.onChange)B.onChange();}
 function undo(){HW.last=null;if(HW.pend.length){dropInk();return;}if(B.readOnly||!B.history.length)return;closeEditor();B.board=parseBoard(B.history.pop());setSel(selList());redraw();changed();}
@@ -1079,6 +1103,15 @@ function onDown(e){
   }
   if(B.markOnly)return;
   B.shiftDown=!!e.shiftKey;
+  if(B.mode==='select'){                                     // a typed label under the pointer: select it and drag it
+    const li=labelAt(p);
+    if(li>=0){
+      e.preventDefault();try{B.inkSvg.setPointerCapture(e.pointerId);}catch(err){}
+      const l=B.board.labels[li];setSel([]);paintSel();B.labSel=li;
+      B.labDrag={i:li,dx:p.x-l.x,dy:p.y-l.y,x0:p.x,y0:p.y,moved:false};paintLabelSel();paintDock();return;
+    }
+    if(B.labSel!=null){B.labSel=null;paintLabelSel();paintDock();}
+  }
   if(B.mode==='select'&&e.pointerType!=='touch'&&!hit(p)){   // drag across empty space to select everything inside
     e.preventDefault();try{B.inkSvg.setPointerCapture(e.pointerId);}catch(err){}
     B.box={x0:p.x,y0:p.y,p,el:svgEl('rect',{x:p.x,y:p.y,width:0,height:0,fill:ACCENT,'fill-opacity':.08,stroke:ACCENT,'stroke-width':1.2,'stroke-dasharray':'4 3','data-ui':1})};
@@ -1501,6 +1534,12 @@ function dropInk(){clearTimeout(HW.timer);HW.pend.forEach(s=>s.el.remove());HW.p
 
 function onMove(e){
   const p=pt(e);
+  if(B.labDrag){
+    const d=B.labDrag,l=B.board.labels[d.i];if(!l)return;
+    if(!d.moved&&Math.hypot(p.x-d.x0,p.y-d.y0)<3)return;      // a tap, not a drag
+    if(!d.moved){d.moved=true;snapshot();}
+    l.x=+(p.x-d.dx).toFixed(1);l.y=+(p.y-d.dy).toFixed(1);drawInk(B.inkSvg,B.board);return;
+  }
   if(B.box){const x=Math.min(p.x,B.box.x0),y=Math.min(p.y,B.box.y0);
     B.box.el.setAttribute('x',x);B.box.el.setAttribute('y',y);B.box.el.setAttribute('width',Math.abs(p.x-B.box.x0));B.box.el.setAttribute('height',Math.abs(p.y-B.box.y0));return;}
   if(B.mode==='note'||B.mode==='rest'||(B.mode==='draw'&&!B.stroke)){
@@ -1519,6 +1558,7 @@ function onMove(e){
   s.el.setAttribute('d',s.el.getAttribute('d')+'L'+s.p[n]+' '+s.p[n+1]);
 }
 function onUp(e){
+  if(B.labDrag){const d=B.labDrag;B.labDrag=null;if(d.moved)changed();return;}
   if(B.box){
     const bx=B.box;B.box=null;bx.el.remove();
     const p=e?pt(e):bx.p;
@@ -1596,6 +1636,29 @@ function closeEditor(){
   drawInk(B.inkSvg,B.board);changed();
 }
 
+/* ── selecting a typed label (the arrow tool): drag it, nudge it with ▲ ▼ or the arrow keys,
+   delete it, or double-tap to change its text. Only labels this person may change can be picked. ── */
+function labelAt(p){
+  const L=B.board.labels||[];
+  for(let i=L.length-1;i>=0;i--)if(canErase(L[i])&&labelHit(L[i],p))return i;
+  return -1;
+}
+function paintLabelSel(){
+  const r=B.labRing;if(!r)return;
+  const ok=B.mode==='select'&&B.labSel!=null&&B.board.labels&&B.board.labels[B.labSel];
+  if(!ok){r.setAttribute('opacity',0);if(B.labSel!=null&&!(B.board.labels||[])[B.labSel])B.labSel=null;return;}
+  const n=B.inkSvg.querySelector(`text[data-li="${B.labSel}"]`);if(!n){r.setAttribute('opacity',0);return;}
+  let bb;try{bb=n.getBBox();}catch(e){return;}
+  r.setAttribute('x',bb.x-5);r.setAttribute('y',bb.y-4);r.setAttribute('width',bb.width+10);r.setAttribute('height',bb.height+8);r.setAttribute('opacity',1);
+}
+function nudgeLabel(dx,dy){
+  const l=B.labSel!=null&&B.board.labels[B.labSel];if(!l||B.readOnly)return false;
+  snapshot();l.x=+(l.x+dx).toFixed(1);l.y=+(l.y+dy).toFixed(1);drawInk(B.inkSvg,B.board);changed();return true;
+}
+function deleteLabel(){
+  if(B.labSel==null||!B.board.labels[B.labSel]||B.readOnly)return false;
+  snapshot();B.board.labels.splice(B.labSel,1);B.labSel=null;drawInk(B.inkSvg,B.board);changed();paintDock();return true;
+}
 /* ── the selection: one or several notes. B.sels is the list; B.sel is the main one (the last picked). ── */
 const sameSel=(a,c)=>a.lk===c.lk&&a.slot===c.slot&&a.d===c.d;
 function setSel(list){B.sels=(list||[]).slice();B.sel=B.sels[B.sels.length-1]||null;}
@@ -1670,6 +1733,7 @@ function selectMeasure(){
 }
 /* move every selected note up or down by `step` lines and spaces (7 = an octave) */
 function transposeSel(step){
+  if(B.labSel!=null&&B.mode==='select'&&!selList().length){nudgeLabel(0,-step*5);return;}   // a label moves up or down a step (an octave = 7 steps)
   const list=selList().filter(x=>x.d!=null);
   if(B.readOnly||B.markOnly||!list.length){if(!list.length&&selList().length)flash('Rests have no pitch to move.');return;}
   snapshot();
@@ -1689,6 +1753,7 @@ function transposeSel(step){
 }
 function moveSel(step){transposeSel(step);}
 function deleteSel(){
+  if(B.labSel!=null&&B.mode==='select'&&!selList().length){deleteLabel();return;}
   const list=selList();if(B.readOnly||B.markOnly||!list.length)return;
   if(list.some(x=>{const ch=B.board.notes[x.lk][x.slot];return ch.g||(x.d!=null&&ch.ps.some(q=>q[0]===x.d&&q[2]));})){locked();return;}
   snapshot();
@@ -1960,6 +2025,7 @@ function paintDock(){
   $('btnSelect').classList.toggle('on',m==='select');
   $('btnText').classList.toggle('on',m==='text');
   show('selGrp',m==='select');
+  if(B.host)B.host.classList.toggle('selecting',m==='select');
   document.querySelectorAll('#accGrp .tool').forEach(x=>x.classList.toggle('on',noteish&&x.dataset.acc===acc&&acc!==''));
   document.querySelectorAll('#inkGrp .tool[data-ink]').forEach(x=>x.classList.toggle('on',m==='pen'&&x.dataset.ink===B.ink));
   const grand=b.staves==='grand',vm=b.vmode==='four'&&!grand?'one':b.vmode,placing=m==='note'||m==='draw'||m==='rest';   // four voices need both staves
@@ -1977,7 +2043,7 @@ function paintDock(){
   });
   ['vmodeSel','keySel','stavesSel','meterSel','measLess','measMore','btnInsMeas','btnDelMeas','meterChk','numbersChk','lockChk','hideChk','btnMidi'].forEach(id=>$(id).disabled=noNotes);
 }
-function setMode(m){closeEditor();if(m!=='draw'){flushInk();HW.last=null;}B.mode=m;if(m!=='select')setSel([]);paintSel();paintCaret();paintDock();}
+function setMode(m){closeEditor();if(m!=='draw'){flushInk();HW.last=null;}B.mode=m;if(m!=='select'){setSel([]);B.labSel=null;}paintSel();paintLabelSel();paintCaret();paintDock();}
 
 /* ═══════════════════════════════════════════════════
    SAVING a board as a picture or a PDF
@@ -2190,30 +2256,33 @@ function givenSlots(tb){
 const normRN=canonLabel;     // V65, V6/5 and V⁶₅ all count as the same answer
 function rubricScore(board,q){
   const R=normRubric(q.rubric);if(!R.on)return null;
-  const tb=q.board,lines=[],res=(raw,max)=>({raw,rawMax:max,of:+q.pts||0,pts:max?Math.round(raw/max*(+q.pts||0)*2)/2:0,lines});
+  const tb=q.board,lines=[],hl=[],res=(raw,max)=>({raw,rawMax:max,of:+q.pts||0,pts:max?Math.round(raw/max*(+q.pts||0)*2)/2:0,lines,hl});
+  const say=(t,notes,sev)=>{lines.push(t);hl.push({notes:notes||[],sev:sev||'chord'});};
   if(tb.hideNotes){                                          // dictation
     const m=matchScore(board,tb),raw=Math.max(0,m.right-m.extra);
-    lines.push(`${m.right} of ${m.total} notes right`+(m.extra?`, ${m.extra} extra (each extra note cancels a right one)`:''));
+    say(`${m.right} of ${m.total} notes right`+(m.extra?`, ${m.extra} extra (each extra note cancels a right one)`:''));
     return res(raw,m.total);
   }
   const keep=AP.on;AP.on=true;let iss;try{iss=checkVoices(board);}finally{AP.on=keep;}
-  if(!iss){lines.push('This question is not a four-voice grand staff, so the rubric cannot score it. Score it yourself.');return Object.assign(res(0,0),{none:true});}
+  if(!iss){say('This question is not a four-voice grand staff, so the rubric cannot score it. Score it yourself.');return Object.assign(res(0,0),{none:true});}
   const g=geometry(board),M=iss.M,given=givenSlots(tb);
   const chords=given.length?given:M.filter(m=>m.full).map(m=>m.slot);
   const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+  const chordNotes=sl=>{const m=M.find(x=>x.slot===sl);return m?VK.filter(v=>m.ev[v]).map(v=>({v,slot:m.ev[v].slot,d:m.ev[v].d})):[];};
+  const union=list=>{const seen=new Set();return[].concat(...list.map(x=>x.notes||[])).filter(n=>{const k=n.v+':'+n.slot;if(seen.has(k))return false;seen.add(k);return true;});};
   let raw=0,max=0;
   chords.forEach((sl,k)=>{
     max+=R.chord;const m=M.find(x=>x.slot===sl);
-    if(!m||!m.full){lines.push(`Chord ${k+1} (${where(sl)}): a voice is missing (−${R.chord})`);return;}
+    if(!m||!m.full){say(`Chord ${k+1} (${where(sl)}): a voice is missing (−${R.chord})`,chordNotes(sl));return;}
     const bad=iss.filter(x=>x.sev==='chord'&&x.slot===sl);
-    if(bad.length)lines.push(`Chord ${k+1} (${where(sl)}): ${[...new Set(bad.map(x=>x.text.replace(/ \(.*\)$/,'')))].join('; ')} (−${R.chord})`);
+    if(bad.length)say(`Chord ${k+1} (${where(sl)}): ${[...new Set(bad.map(x=>x.text.replace(/ \(.*\)$/,'')))].join('; ')} (−${R.chord})`,union(bad));
     else raw+=R.chord;
   });
   for(let k=1;k<chords.length;k++){
     max+=R.conn;
     const bad=iss.filter(x=>(x.sev==='D'||x.sev==='C')&&x.slot>chords[k-1]&&x.slot<=chords[k]);
     const nD=bad.filter(x=>x.sev==='D').length,nC=bad.length-nD,lost=Math.min(R.conn,nD*R.D+nC*R.C);
-    if(lost>0)lines.push(`Chord ${k} → ${k+1}: ${[...new Set(bad.map(x=>x.text.replace(/ \(into .*\)$/,'')))].join('; ')} (−${lost})`);
+    if(lost>0)say(`Chord ${k} → ${k+1}: ${[...new Set(bad.map(x=>x.text.replace(/ \(into .*\)$/,'')))].join('; ')} (−${lost})`,union(bad),nD?'D':'C');
     raw+=R.conn-lost;
   }
   if(R.rn){
@@ -2223,12 +2292,12 @@ function rubricScore(board,q){
       if(!keys[k])return;
       max+=R.rnPts;const q2=slotXY(g,sl);
       const near=labels.filter(l=>Math.floor(l.y/g.rowH)===q2.row&&Math.abs(l.x-(q2.x-7))<=24).sort((a,b)=>Math.abs(a.x-q2.x)-Math.abs(b.x-q2.x))[0];
-      if(!near)lines.push(`Chord ${k+1} numeral: missing (expected ${keys[k]}) (−${R.rnPts})`);
-      else if(normRN(near.t)!==normRN(keys[k]))lines.push(`Chord ${k+1} numeral: wrote ${near.t}, expected ${keys[k]} (−${R.rnPts})`);
+      if(!near)say(`Chord ${k+1} numeral: missing (expected ${keys[k]}) (−${R.rnPts})`,chordNotes(sl));
+      else if(normRN(near.t)!==normRN(keys[k]))say(`Chord ${k+1} numeral: wrote ${near.t}, expected ${keys[k]} (−${R.rnPts})`,chordNotes(sl));
       else raw+=R.rnPts;
     });
   }
-  if(!chords.length)lines.push('No complete chords yet.');
+  if(!chords.length)say('No complete chords yet.');
   return res(Math.max(0,raw),max);
 }
 function openRubric(){
@@ -2265,7 +2334,7 @@ function openRubric(){
 function paintGrade(){
   const g=A.grade,box=$('gradeNote');
   if(!A.lti||A.role!=='student'||!g||g.score==null){box.style.display='none';return;}
-  $('gradeText').textContent=`Graded: ${g.score} / ${g.max||'?'}`;
+  $('gradeText').textContent=`Graded: ${g.score} / ${g.max||'?'}`+(A.flags.frozen||A.flags.revisions===false?'':' · you can fix it and submit a revision');
   show('btnRubric',!!(g.detail&&g.detail.qs&&g.detail.qs.some(q=>q.lines)));box.style.display='flex';
 }
 function openGradeDetail(){
@@ -2333,12 +2402,16 @@ function syncFlags(){
   if(t){
     $('allowSaveChk').checked=!!f.save;
     $('btnFreeze').textContent=f.frozen?'Reopen answers':'Freeze answers';$('btnFreeze').classList.toggle('btn-go',!!f.frozen);$('btnFreeze').setAttribute('aria-pressed',!!f.frozen);
-    if(A.lti){$('scoreMax').textContent=totalPts();$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
+    if(A.lti){$('showFlagsChk').checked=!!f.showFlags;$('practiceChk').checked=!!f.practice;$('revChk').checked=f.revisions!==false;show('revPctRow',f.revisions!==false);if(document.activeElement!==$('revPctIn'))$('revPctIn').value=f.revPct==null?50:f.revPct;$('scoreMax').textContent=totalPts();$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
     $('btnTimer').textContent=f.timerEnd>Date.now()?'Stop timer':'Start timer';
     $('btnSpot').textContent=f.spot?'Stop showing':'Show to class';$('btnSpot').classList.toggle('btn-go',!!f.spot);
     show('spotChip',!!f.spot);
   }else if(A.role==='student'){
-    $('btnSubmit').disabled=!!f.frozen;
+    const returned=A.lti&&(!!A.fb||(!!A.grade&&A.grade.score!=null)),noRev=returned&&f.revisions===false;
+    $('btnSubmit').disabled=!!f.frozen||noRev;
+    if(noRev&&!f.frozen)$('submitStatus').textContent='Your teacher has returned this work. Revisions are off for this assignment.';
+    if(A.lti)paintGrade();
+    if(A.lti&&B.host)showIssues();
     if(f.frozen)$('submitStatus').textContent=A.lti?'Your teacher has closed submissions for this assessment.':'Your teacher has closed answers for this task.';
     else if($('submitStatus').textContent.indexOf('closed answers')>=0)$('submitStatus').textContent='Answers are open again.';
     if(!f.spot&&A.view==='spot')leaveView();
@@ -2433,7 +2506,7 @@ function grade(a){
   if(A.lti&&QS.set){                                         // every question: flags, dictation match and the rubric
     const ans=toAns(a.board,QS.set);a.ans=ans;a.issues=[];let r=0,t=0,ex=0,dict=false;
     a.rub=QS.set.qs.map((q,i)=>{
-      const b=ans[i];const iss=checkVoices(b);if(iss)a.issues.push(...iss);
+      const b=ans[i];const iss=checkVoices(b);if(iss){iss.forEach(x=>x.q=i);a.issues.push(...iss);}
       if(q.board.hideNotes){const m=matchScore(b,q.board);r+=m.right;t+=m.total;ex+=m.extra;dict=true;}
       const sc=rubricScore(b,q);return sc&&!sc.none?sc:null;
     });
@@ -2457,6 +2530,7 @@ async function pollAnswers(){
       if(!a){a=A.answers[s.sid]={sid:s.sid,name:s.name,v:s.v,ts:0,board:null,marks:{ink:[],labels:[]}};a.n=A.order.push(s.sid);fresh=true;}
       if(s.board!=null&&s.ts>a.ts){a.board=s.board;a.ts=s.ts;a.count=s.n||1;a.stale=true;if(A.viewing===a)a.reload=true;grade(a);fresh=true;A.since=Math.max(A.since,s.ts);}
       if(A.lti&&(a.score!==s.score||a.posted!==s.posted||a.gradable!==s.gradable)){a.score=s.score;a.posted=s.posted;a.gradable=s.gradable;fresh=true;}
+      if(A.lti&&JSON.stringify(a.base||null)!==JSON.stringify(s.base||null)){a.base=s.base;fresh=true;if(A.viewing===a)a.reload=true;}
     });
     if(fresh)drawAnswers();
   }catch(e){/* try again on the next round */}
@@ -2480,12 +2554,18 @@ function drawAnswers(){
     }
     a.nm.textContent=shownName(a)+(a.v&&!$('hideNames').checked?' ✓':'');
     a.card.classList.toggle('picked',A.picked.includes(a));
+    const hasPat=!!A.pattern&&!!a.board&&!!a.issues&&a.issues.some(i=>i.kind===A.pattern);
+    a.card.classList.toggle('dim',!!A.pattern&&!hasPat);a.card.classList.toggle('pat',hasPat);
     if(a.board){
       done++;a.card.classList.remove('waiting');a.card.classList.add('in');
       const n=a.issues?a.issues.length:0,bits=[(a.count>1?`Submitted ${a.count}× · last `:'Submitted ')+clock(a.ts)];
       if(a.match)bits.push(`${a.match.right} of ${a.match.total} right`+(a.match.extra?`, ${a.match.extra} extra`:'')+(a.heard?` · heard ${a.heard}×`:''));
       if(a.issues)bits.push(n?`${n} flag${n>1?'s':''}`:'no flags');
-      if(A.lti&&a.score!=null)bits.unshift(`${a.score}/${totalPts()}`+(a.posted?' ✓ in Schoology':' · not posted'));
+      const rs=revStats(a);
+      if(rs)bits.unshift(`Revision ${rs.round}: fixed ${rs.fixed.length} · still ${rs.still.length} · new ${rs.added.length}`);
+      a.st.classList.toggle('rev',!!rs);
+      if(A.lti&&a.score!=null&&!rs)bits.unshift(`${a.score}/${totalPts()}`+(a.posted?' ✓ in Schoology':' · not posted'));
+      else if(rs&&a.score!=null)bits.push(`was ${a.score}/${totalPts()}`);
       else if(A.lti&&a.suggest!=null)bits.unshift(`rubric: ${a.suggest}/${totalPts()}`);
       a.st.classList.toggle('graded',A.lti&&a.score!=null);
       a.st.textContent=bits.join(' · ');
@@ -2497,8 +2577,17 @@ function drawAnswers(){
       if(a.card.classList.contains('in')){a.card.classList.remove('in');a.card.classList.add('waiting');a.th.innerHTML='';}}
   });
   $('answersTitle').textContent=A.order.length?`Answers: ${done} of ${A.order.length} in`:'Answers';
-  const kinds=Object.keys(tally);
-  $('tally').textContent=kinds.length?'Part-writing check: '+kinds.map(k=>`${k.toLowerCase()} in ${tally[k]} answer${tally[k]>1?'s':''}`).join(', ')+'.':'';
+  /* class patterns: one chip per kind of flag, most common first; tap to pick out those answers */
+  const kinds=Object.keys(tally).sort((x,y)=>tally[y]-tally[x]),T=$('tally');T.innerHTML='';
+  if(A.pattern&&!tally[A.pattern])A.pattern=null;
+  if(kinds.length){
+    const lead=document.createElement('span');lead.textContent='Class patterns: ';T.appendChild(lead);
+    kinds.forEach(k=>{const b=document.createElement('button');b.type='button';b.className='chip pat'+(A.pattern===k?' on':'');
+      b.textContent=`${k} · ${tally[k]}`;b.title=`Pick out the ${tally[k]} answer${tally[k]>1?'s':''} with this flag`;b.setAttribute('aria-pressed',A.pattern===k);
+      b.addEventListener('click',()=>{A.pattern=A.pattern===k?null:k;drawAnswers();
+        if(A.pattern)flash(`${tally[k]} answer${tally[k]>1?'s have':' has'} ${k.toLowerCase()}. Open one and the error is circled; the arrows step through only these.`);});
+      T.appendChild(b);});
+  }
   show('tally',kinds.length>0);
   $('btnAllPdf').disabled=!done;$('btnCompare').disabled=!done&&!A.compare;
   if(A.compare)drawCompare();
@@ -2511,6 +2600,13 @@ function loadAnswer(a){
     const max=totalPts();$('scoreIn').max=max;$('scoreMax').textContent=max;
     $('scoreIn').value=a.score!=null?a.score:(a.suggest!=null?a.suggest:'');
     $('suggestHint').textContent=a.suggest!=null?(a.score!=null&&a.score!==a.suggest?`rubric says ${a.suggest}`:a.score==null?'rubric suggestion':''):(a.partial!=null?`rubric covers ${a.partial} pts; add the rest`:'');
+    const rs=revStats(a),was=a.base&&a.base.score!=null?a.base.score:a.score;
+    if(rs&&was!=null){
+      const pct=A.flags.revPct==null?50:A.flags.revPct;
+      if(a.suggest!=null){const back=Math.max(0,a.suggest-was)*pct/100,sug=Math.round((was+back)*2)/2;$('scoreIn').value=sug;
+        $('suggestHint').textContent=`revision: was ${was}, rubric now ${a.suggest}, ${pct}% back`;}
+      else{$('scoreIn').value=was;$('suggestHint').textContent=`revision: was ${was}`;}
+    }
     drawQBar();
   }
 }
@@ -2522,7 +2618,8 @@ async function postGrade(){
   $('btnGrade').disabled=true;$('btnGrade').textContent='Posting…';
   try{
     const detail=QS.set?{qs:QS.set.qs.map((q,i)=>{const r=a.rub&&a.rub[i];return{n:i+1,prompt:q.prompt,of:+q.pts||0,pts:r?r.pts:null,lines:r?r.lines:null};})}:null;
-    const r=await api('ltiGrade',A.code,a.sid,v,max,detail?JSON.stringify(detail):'');
+    const base=baseFor(a,v);
+    const r=await api('ltiGrade',A.code,a.sid,v,max,detail?JSON.stringify(detail):'',JSON.stringify(base));a.base=base;
     a.score=v;a.posted=r.posted;drawAnswers();
     if(r.posted){
       const next=submitted().find(x=>x!==a&&x.score==null);
@@ -2535,11 +2632,13 @@ async function postGrade(){
 function viewAnswer(a){
   stopPlay();closeEditor();
   if(!A.viewing){syncCur();A.myBoard=JSON.stringify(B.board);A.myMode=B.mode;}
+  if(A.pattern&&A.lti&&QS.set&&a.issues){const hit=a.issues.find(i=>i.kind===A.pattern);if(hit&&hit.q!=null&&hit.q!==QS.cur){QS.cur=hit.q;$('promptIn').value=QS.set.qs[QS.cur].prompt;}}
   A.viewing=a;loadAnswer(a);setRead(false,true);
+  if(A.pattern)autoFlag(A.pattern);
   $('viewing').style.display='flex';show('btnSpot',true);
   $('boardCard').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function stepAnswer(by){const list=submitted(),i=list.indexOf(A.viewing);if(i<0||list.length<2)return;viewAnswer(list[(i+by+list.length)%list.length]);}
+function stepAnswer(by){let list=submitted();if(A.pattern){const f=list.filter(a=>a.issues&&a.issues.some(i=>i.kind===A.pattern));if(f.includes(A.viewing))list=f;}const i=list.indexOf(A.viewing);if(i<0||list.length<2)return;viewAnswer(list[(i+by+list.length)%list.length]);}
 function backToMine(){
   stopPlay();closeEditor();
   if(A.role==='student'){leaveView();return;}
@@ -2554,7 +2653,7 @@ async function sendBack(){
   const json=A.lti&&a.ans?JSON.stringify({set:1,ans:a.ans.map((b,i)=>{const c=clone(b),mk=(a.qmarks||[])[i];if(mk){c.ink=c.ink.concat(mk.ink);c.labels=c.labels.concat(mk.labels);}return c;})}):JSON.stringify(B.board);
   if(json.length>MAX_BOARD){flash('This is too large to send. Clear some of the pen marks and try again.',true);return;}
   $('btnSendBack').disabled=true;
-  try{await api('sendFeedback',A.code,A.key,a.sid,json);flash('Sent back to '+a.name+'.');}catch(e){flash(e.message,true);}
+  try{const base=A.lti?baseFor(a,null):null;await api('sendFeedback',A.code,A.key,a.sid,json,base?JSON.stringify(base):undefined);if(base)a.base=base;drawAnswers();flash('Sent back to '+a.name+'.'+(A.lti&&A.flags.revisions!==false?' They can fix it and submit a revision.':''));}catch(e){flash(e.message,true);}
   $('btnSendBack').disabled=false;
 }
 /* show the answer on the board to every student, until it is stopped */
@@ -2607,20 +2706,79 @@ async function downloadAll(){
 }
 /* under the board, for the teacher: the dictation match and the quick voice-leading check */
 function showIssues(){
-  const box=$('issues');
-  if(A.role!=='teacher'){box.classList.add('hide');return;}
-  const list=checkVoices(B.board),rub=A.lti&&A.viewing&&A.viewing.rub?A.viewing.rub[QS.cur]:null;
+  const box=$('issues'),stu=studentSeesFlags();
+  if(A.role!=='teacher'&&!stu){box.classList.add('hide');return;}
+  let list;if(stu){const keep=AP.on;AP.on=true;try{list=checkVoices(B.board);}finally{AP.on=keep;}}else list=checkVoices(B.board);
+  const rub=A.role==='teacher'&&A.lti&&A.viewing&&A.viewing.rub?A.viewing.rub[QS.cur]:null;
   const m=A.viewing&&!(A.lti&&QS.set)?A.viewing.match:null;
   if(!list&&!m&&!rub){box.classList.add('hide');return;}
   box.classList.remove('hide');box.innerHTML='';
   const line=t=>{const h=document.createElement('b');h.textContent=t;h.style.display='block';box.appendChild(h);};
   if(m)line(`Dictation: ${m.right} of ${m.total} notes right`+(m.extra?`, ${m.extra} extra`:'')+(A.viewing.heard?`, after ${A.viewing.heard} hearing${A.viewing.heard>1?'s':''}`:''));
+  const rsv=A.role==='teacher'&&A.viewing?revStats(A.viewing):null;
+  if(rsv){
+    const fx=rsv.fixed.filter(x=>x.q===QS.cur);
+    line(`Revision ${rsv.round}, since you returned it: fixed ${rsv.fixed.length} · still there ${rsv.still.length} · new ${rsv.added.length}`);
+    if(fx.length){const ul=document.createElement('ul');fx.forEach(x=>{const li=document.createElement('li');li.className='fixed';li.textContent=x.t.charAt(0).toUpperCase()+x.t.slice(1);ul.appendChild(li);});ul.style.marginBottom='8px';box.appendChild(ul);}
+  }
   if(rub){line(`Rubric for Q${QS.cur+1}: ${rub.pts} of ${rub.of} pts (${rub.raw} of ${rub.rawMax} rubric points)`);
-    if(rub.lines.length){const ul=document.createElement('ul');rub.lines.forEach(t=>{const li=document.createElement('li');li.textContent=t;ul.appendChild(li);});ul.style.marginBottom='8px';box.appendChild(ul);}}
-  if(list)line(list.length?`Part-writing check, read in ${list.keyName}: ${list.length} flag${list.length>1?'s':''}`:`Part-writing check, read in ${list.keyName}: nothing flagged`);
+    if(rub.lines.length){const ul=document.createElement('ul');rub.lines.forEach((t,j)=>{const h=(rub.hl||[])[j]||{};ul.appendChild(flagItem(t,h.notes,h.sev,'r'+j));});ul.style.marginBottom='8px';box.appendChild(ul);}}
+  if(list)line(list.length?`Part-writing check, read in ${list.keyName}: ${list.length} flag${list.length>1?'s':''}`+(list.some(i=>i.notes&&i.notes.length)?' (tap one to see its notes)':''):`Part-writing check, read in ${list.keyName}: nothing flagged`);
   box.classList.toggle('clean',!(list&&list.length)&&!(m&&(m.right<m.total||m.extra))&&!(rub&&rub.lines.length));
-  if(list&&list.length){const ul=document.createElement('ul');list.slice(0,12).forEach(i=>{const li=document.createElement('li');li.textContent=i.text.charAt(0).toUpperCase()+i.text.slice(1)+(i.sev==='C'?' · lesser error':'');ul.appendChild(li);});
+  if(list&&list.length){const ul=document.createElement('ul');list.slice(0,12).forEach((i,j)=>{
+    const isNew=rsv&&!rsv.baseKeys.has(flagKey(Object.assign({},i,{q:QS.cur})));
+    ul.appendChild(flagItem(i.text.charAt(0).toUpperCase()+i.text.slice(1)+(i.sev==='C'?' · lesser error':'')+(isNew?' · new since return':rsv?' · still there':''),i.notes,i.sev,'f'+j));});
     if(list.length>12){const li=document.createElement('li');li.textContent=`…and ${list.length-12} more`;ul.appendChild(li);}box.appendChild(ul);}
+}
+/* Tap a flag (or a rubric line) to circle the notes it is about. Notes in the same voice are joined
+   with a dashed line, so parallels and leaps show the motion. Tap it again to clear. */
+function highlightNotes(notes,sev,key){
+  const G=B.hlG;if(!G)return false;G.innerHTML='';
+  if(!notes||!notes.length||B.hlKey===key){B.hlKey=null;return false;}
+  B.hlKey=key;
+  const col=sev==='C'?'#d97706':'#e03131',g=B.g;
+  const pts=notes.filter(n=>staffShown(B.board,LAYERS[n.v].staff)).map(n=>{const q=slotXY(g,n.slot);return{x:q.x,y:pitchY(q.row,LAYERS[n.v].staff,n.d),v:n.v,slot:n.slot};});
+  VK.forEach(v=>{const p=pts.filter(x=>x.v===v).sort((a,b)=>a.slot-b.slot);
+    for(let i=1;i<p.length;i++)G.appendChild(svgEl('line',{x1:p[i-1].x+9,y1:p[i-1].y,x2:p[i].x-9,y2:p[i].y,stroke:col,'stroke-width':2.2,'stroke-dasharray':'6 4','stroke-linecap':'round',opacity:.75}));});
+  pts.forEach(p=>G.appendChild(svgEl('ellipse',{cx:p.x,cy:p.y,rx:11,ry:9,fill:col,'fill-opacity':.14,stroke:col,'stroke-width':2.4})));
+  const first=G.querySelector('ellipse');if(first&&B.zoom>1){const sc=$('boardScroll'),r=first.getBoundingClientRect(),v=sc.getBoundingClientRect();sc.scrollLeft+=r.left-(v.left+v.width/2);sc.scrollTop+=r.top-(v.top+v.height/2);}
+  return true;
+}
+/* ── revision round ──
+   When work goes back (Send back or a grade), the board remembers the flags it had (its "base").
+   A later submission is a revision: its flags are compared with the base. */
+const flagKey=x=>[x.q||0,x.kind,[...new Set((x.notes||[]).map(n=>n.v))].sort().join(''),x.slot].join('|');
+function baseFor(a,score){
+  const same=a.base&&a.base.ts===a.ts;
+  return{ts:a.ts,round:same?a.base.round:((a.base&&a.base.round)||0)+1,score:score!=null?score:(same?a.base.score:null),
+    keys:(a.issues||[]).map(x=>({k:flagKey(x),t:x.text,q:x.q||0}))};
+}
+function revStats(a){
+  if(!A.lti||!a.base||!a.board||!(a.ts>a.base.ts))return null;
+  const before=new Map(a.base.keys.map(x=>[x.k,x])),now=new Map((a.issues||[]).map(x=>[flagKey(x),x]));
+  return{round:a.base.round,fixed:a.base.keys.filter(x=>!now.has(x.k)),still:[...now.keys()].filter(k=>before.has(k)),added:[...now.keys()].filter(k=>!before.has(k)),baseKeys:before};
+}
+/* open an answer with the first flag of the chosen class pattern already circled */
+function autoFlag(kind){
+  const list=checkVoices(B.board);if(!list)return;
+  const j=list.slice(0,12).findIndex(i=>i.kind===kind);if(j<0)return;
+  const li=document.querySelector(`#issues li[data-key="f${j}"]`);if(li&&!li.classList.contains('on'))li.click();
+}
+/* a list item that lights up its notes when tapped */
+function flagItem(text,notes,sev,key){
+  const li=document.createElement('li');li.textContent=text;li.dataset.key=key;
+  if(notes&&notes.length){
+    li.className='hl';li.tabIndex=0;li.setAttribute('role','button');li.title='Show these notes on the board';
+    const go=()=>{const on=highlightNotes(notes,sev,key);li.parentNode.parentNode.querySelectorAll('li.on').forEach(x=>x.classList.remove('on'));if(on)li.classList.add('on');};
+    li.addEventListener('click',go);li.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+  }
+  return li;
+}
+/* the flags a student may see: only once the work has come back (feedback or a grade), and only when the teacher allows it */
+function studentSeesFlags(){
+  if(!A.lti||A.role!=='student'||A.view==='spot')return false;
+  if(A.flags.practice)return true;                                 // practice mode: always
+  return!!A.flags.showFlags&&(A.view==='fb'||(A.view==='mine'&&((!!A.grade&&A.grade.score!=null)||!!A.fb)));
 }
 /* projector view: only the tools and the board, as large as the window allows */
 function present(on){
@@ -2696,7 +2854,7 @@ function takeBoard(r,force){
   if(r.flags){A.flags=r.flags;syncFlags();tickTimer();}
   if(fresh){A.fb=null;$('fbNote').style.display='none';}
   if(r.fb&&r.fb.ts>A.fbTs){A.fb=r.fb.board;A.fbTs=r.fb.ts;if(A.fbTs>A.fbSeen&&A.view!=='fb')$('fbNote').style.display='flex';}
-  if(r.grade!==undefined&&JSON.stringify(r.grade)!==JSON.stringify(A.grade||null)){A.grade=r.grade;paintGrade();}
+  if(r.grade!==undefined&&JSON.stringify(r.grade)!==JSON.stringify(A.grade||null)){A.grade=r.grade;paintGrade();showIssues();syncFlags();}
   if(r.spot&&r.spot.id&&r.spot.id!==A.spotSeen){A.spot=r.spot;A.spotSeen=r.spot.id;showSpot();}
   if(r.version==null||r.board==null)return;
   A.version=r.version;A.teacherBoard=r.board;A.prompt=r.prompt||'';
@@ -2757,7 +2915,7 @@ async function submit(){
   const json=A.lti&&S.ans.length?JSON.stringify({set:1,ans:S.ans}):JSON.stringify(B.board);
   if(json.length>MAX_BOARD){flash('This answer is too large to send. Clear some of the pen marks and try again.',true);return;}
   $('btnSubmit').disabled=true;$('submitStatus').textContent='Sending…';
-  try{const r=await api('submitAnswer',A.code,A.sid,json);$('submitStatus').textContent=(r.n>1?`Submitted again (${r.n}×) at `:'Submitted at ')+clock(r.ts)+'. You can keep working and submit again.';}
+  try{const r=await api('submitAnswer',A.code,A.sid,json);$('submitStatus').textContent=(A.lti&&(A.fb||(A.grade&&A.grade.score!=null))?'Revision submitted at ':r.n>1?`Submitted again (${r.n}×) at `:'Submitted at ')+clock(r.ts)+'. You can keep working and submit again.';}
   catch(e){$('submitStatus').textContent='Not submitted';flash(e.message,true);}
   $('btnSubmit').disabled=!!A.flags.frozen;
 }
@@ -2895,6 +3053,10 @@ $('btnAllPdf').addEventListener('click',downloadAll);
 $('btnGrade').addEventListener('click',postGrade);
 $('scoreIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();postGrade();}});
 $('btnRubric').addEventListener('click',openGradeDetail);
+$('revChk').addEventListener('change',e=>{pushFlags({revisions:e.target.checked}).then(()=>flash(e.target.checked?'Students can now fix returned work and submit a revision.':'Revisions are off: once you send work back or grade it, that student cannot submit again.'));});
+$('practiceChk').addEventListener('change',e=>{pushFlags({practice:e.target.checked}).then(()=>flash(e.target.checked?'Practice mode is on: students see the flags while they work.':'Practice mode is off.'));});
+$('revPctIn').addEventListener('change',e=>{const v=Math.max(0,Math.min(100,Math.round(+e.target.value)||0));e.target.value=v;pushFlags({revPct:v}).then(()=>{if(A.viewing)loadAnswer(A.viewing);flash(`Revisions now earn back ${v}% of the points they win back.`);});});
+$('showFlagsChk').addEventListener('change',e=>{pushFlags({showFlags:e.target.checked}).then(()=>flash(e.target.checked?'Students now see the part-writing flags once you send work back or grade it.':'Students no longer see the flags.'));});
 $('hideNames').addEventListener('change',()=>{drawAnswers();if(A.viewing)loadAnswer(A.viewing);});
 $('codePill').addEventListener('click',openJoin);
 $('btnLeave').addEventListener('click',leave);
@@ -2919,6 +3081,13 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(B.mode==='pen'||B.mode==='text'||e.altKey)return;
+  if(B.mode==='select'&&B.labSel!=null&&!selList().length){             // a selected label: arrows nudge, Delete removes, Enter edits
+    const st=e.shiftKey?10:2,mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[k];
+    if(mv){e.preventDefault();nudgeLabel(mv[0],mv[1]);return;}
+    if(k==='Delete'||k==='Backspace'){e.preventDefault();deleteLabel();return;}
+    if(k==='Enter'){e.preventDefault();const l=B.board.labels[B.labSel];B.labSel=null;paintLabelSel();openEditor({x:l.x+2,y:l.y-4});return;}
+    if(k==='Escape'){B.labSel=null;paintLabelSel();return;}
+  }
   if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();stepSel(k==='ArrowLeft'?-1:1,e.shiftKey);return;}
   if(k==='Escape'){if(B.mode==='select')setMode('note');else{setSel([]);paintSel();}return;}
   if(k==='ArrowUp'||k==='ArrowDown'){if(B.sel){e.preventDefault();transposeSel(k==='ArrowUp'?1:-1);}return;}
