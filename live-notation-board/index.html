@@ -208,6 +208,7 @@ body.lti .no-lti{display:none!important}
 .rubq h3{font-size:.95rem;font-weight:800}
 .rubq ul{margin:6px 0 0 18px;font-size:.88rem;color:var(--ink2)}
 .rubq .ok{color:var(--good);font-size:.88rem;margin-top:4px}
+#previewNote{background:#f1ecff;color:#4b2bb3;margin-bottom:8px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #gradeNote{background:var(--good-lt);color:var(--good);margin-bottom:8px;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700}
 </style>
 </head>
@@ -325,6 +326,7 @@ body.lti .no-lti{display:none!important}
       <button type="button" class="ghost" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
       <button type="button" class="ghost no-lti" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
       <label class="chk no-lti"><input type="checkbox" id="autoSend"> Send as I write</label>
+      <button type="button" class="ghost lti-only" id="btnPreview" title="See and try this assignment the way students get it. Nothing is saved.">Student view</button>
       <button type="button" class="btn btn-go" id="btnSend">Send to class</button>
     </div>
     <div id="optRows">
@@ -369,6 +371,8 @@ body.lti .no-lti{display:none!important}
 
   <!-- ───────── board ───────── -->
   <section class="card hide" id="boardCard">
+    <div class="note" id="previewNote"><span><b>Student view.</b> This is what students see, including changes you haven't saved. Nothing you do here is saved or submitted.</span>
+      <span class="vbtns"><button type="button" class="btn" id="btnTryRubric">Try the rubric</button><button type="button" class="btn btn-go" id="btnExitPreview">Back to teacher view</button></span></div>
     <div class="note" id="newBoardNote">
       Your teacher sent a new board.
       <button type="button" class="btn" id="btnLoadNew">Load it (replaces your work)</button>
@@ -2330,6 +2334,61 @@ function openRubric(){
   [on,cp,vp,dp,cc,rn,rp,key].forEach(el=>el.addEventListener('change',save));paint();
   const done=document.createElement('button');done.type='button';done.className='btn btn-go';done.textContent='Done';done.style.marginTop='16px';done.addEventListener('click',closeModal);body.appendChild(done);
 }
+/* ── Student view (teacher preview) ──
+   The teacher's page plays the student's part with the questions as they are right now (saved or not):
+   locked notes, hidden dictation, tabs, practice flags. Nothing is sent to the server; Submit becomes
+   "Try the rubric". Back to teacher view puts everything back as it was. */
+function roleUI(t){
+  show('teacherRow',t);show('optRows',t);show('studentRow',!t);show('answersCard',t);if(!t)show('compareCard',false);
+  document.querySelectorAll('.t-only').forEach(el=>el.classList.toggle('hide',!t));
+}
+function enterPreview(){
+  if(!A.lti||A.role!=='teacher'||!QS.set)return;
+  flushInk();closeEditor();stopPlay();
+  if(A.viewing)backToMine();
+  syncCur();
+  A.prev={cur:QS.cur,mode:B.mode,grade:A.grade,fb:A.fb,view:A.view,teacherBoard:A.teacherBoard,prompt:A.prompt,dirty:A.dirty,name:A.name};
+  A.preview=true;A.role='student';A.view='mine';A.grade=null;A.fb=null;A.dirty=false;A.name='Student';
+  A.teacherBoard=setJson(QS.set);S.set=toSet(A.teacherBoard);S.ans=toAns(null,S.set);
+  roleUI(false);$('previewNote').style.display='flex';$('fbNote').style.display='none';$('newBoardNote').style.display='none';
+  syncFlags();
+  $('btnSubmit').textContent='Try the rubric';$('submitStatus').textContent='Preview: write an answer, then try the rubric.';$('btnSubmit').disabled=false;
+  $('rolePill').textContent='Student view';
+  B.onChange=studentChanged;setMode('note');
+  QS.cur=Math.min(A.prev.cur,S.set.qs.length-1);setBoard(S.ans[QS.cur]);
+  showPrompt();drawQBar();paintGrade();showIssues();
+  $('boardCard').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function exitPreview(){
+  if(!A.preview)return;
+  flushInk();closeEditor();stopPlay();
+  const p=A.prev;A.preview=false;A.role='teacher';A.view='mine';
+  Object.assign(A,{grade:p.grade,fb:p.fb,teacherBoard:p.teacherBoard,prompt:p.prompt,dirty:p.dirty,name:p.name});
+  S.set=null;S.ans=[];
+  roleUI(true);$('previewNote').style.display='none';$('btnSubmit').textContent='Submit my answer';
+  $('rolePill').textContent=(A.lti&&A.lti.title?A.lti.title+' · ':'')+'Teacher';
+  B.onChange=teacherChanged;setRead(false,false);
+  QS.cur=Math.min(p.cur,QS.set.qs.length-1);setBoard(clone(QS.set.qs[QS.cur].board));$('promptIn').value=QS.set.qs[QS.cur].prompt;
+  setMode(p.mode==='select'||p.mode==='note'||p.mode==='pen'||p.mode==='text'?p.mode:'note');
+  $('promptOut').style.display='none';show('btnHear',false);
+  drawQBar();syncFlags();showIssues();paintGrade();
+}
+/* what the rubric would give the answer written in the preview */
+function tryRubric(){
+  if(!A.preview)return;
+  flushInk();closeEditor();syncStu();
+  const qs=QS.set.qs,res=qs.map((q,i)=>{const r=rubricScore(S.ans[i],q);return r&&!r.none?r:null;});
+  const scored=res.filter(Boolean),tot=Math.round(scored.reduce((t,r)=>t+r.pts,0)*2)/2;
+  const body=openModal(scored.length?`The rubric would give ${tot} / ${scored.reduce((t,r)=>t+r.of,0)}`:'No rubric on these questions');
+  const p=document.createElement('p');p.textContent=scored.length<qs.length?'Questions without the rubric are scored by you, so they are not counted here.':'This is the breakdown a student would see after you grade.';body.appendChild(p);
+  qs.forEach((q,i)=>{
+    const d=document.createElement('div'),r=res[i];d.className='rubq';
+    const h=document.createElement('h3');h.textContent=`Question ${i+1}`+(q.prompt?`: ${q.prompt}`:'')+(r?` — ${r.pts} of ${r.of}`:` — rubric off (${q.pts} pts, scored by you)`);d.appendChild(h);
+    if(r&&!r.lines.length){const t=document.createElement('div');t.className='ok';t.textContent='Full marks from the rubric.';d.appendChild(t);}
+    else if(r){const ul=document.createElement('ul');r.lines.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li);});d.appendChild(ul);}
+    body.appendChild(d);
+  });
+}
 /* the breakdown a student sees once graded */
 function paintGrade(){
   const g=A.grade,box=$('gradeNote');
@@ -2368,11 +2427,11 @@ const clock=ts=>new Date(ts).toLocaleTimeString([], {hour:'numeric',minute:'2-di
 const ss={get:k=>{try{return sessionStorage.getItem(k);}catch(e){return null;}},put:(k,v)=>{try{sessionStorage.setItem(k,v);}catch(e){}},del:k=>{try{sessionStorage.removeItem(k);}catch(e){}}};
 
 /* ── remembering the session, so a reload does not throw anyone out ── */
-function remember(){ss.put('lnb_me',JSON.stringify({role:A.role,code:A.code,key:A.key,sid:A.sid,name:A.name,url:A.url,version:A.version,prompt:A.role==='teacher'?$('promptIn').value:A.prompt,teacherBoard:A.teacherBoard,sent:A.sent,fbSeen:A.fbSeen,heard:A.heard,round:A.round}));}
+function remember(){if(A.preview)return;ss.put('lnb_me',JSON.stringify({role:A.role,code:A.code,key:A.key,sid:A.sid,name:A.name,url:A.url,version:A.version,prompt:A.role==='teacher'?$('promptIn').value:A.prompt,teacherBoard:A.teacherBoard,sent:A.sent,fbSeen:A.fbSeen,heard:A.heard,round:A.round}));}
 function autosave(){
   clearTimeout(A.saveTimer);
   A.saveTimer=setTimeout(()=>{
-    if(!A.role)return;
+    if(!A.role||A.preview)return;
     if(A.lti){
       if(A.role==='teacher'&&!A.viewing&&QS.set){syncCur();ss.put('lnb_set',setJson(QS.set));}
       else if(A.role==='student'&&A.view==='mine'&&S.ans.length){syncStu();ss.put('lnb_ans',JSON.stringify({set:1,ans:S.ans}));}
@@ -2847,7 +2906,7 @@ async function join(code,name){
   }catch(e){flash(e.message,true);}
   $('btnJoin').disabled=false;
 }
-function studentChanged(){if(A.view!=='mine')return;A.dirty=true;autosave();}
+function studentChanged(){if(A.view!=='mine')return;A.dirty=true;if(!A.preview)autosave();}
 function takeBoard(r,force){
   const fresh=r.round!=null&&A.round!=null&&r.round>A.round&&r.board!=null;     // the teacher started a new question
   if(r.round!=null&&(r.board!=null||A.round==null))A.round=r.round;
@@ -2909,6 +2968,7 @@ async function pollBoard(){
   A.pollTimer=setTimeout(pollBoard,(A.lti?7000:2800)+Math.random()*1400);       // staggered so a class does not all ask at once
 }
 async function submit(){
+  if(A.preview){tryRubric();return;}
   flushInk();
   if(A.view!=='mine')leaveView();closeEditor();
   syncStu();
@@ -3053,6 +3113,9 @@ $('btnAllPdf').addEventListener('click',downloadAll);
 $('btnGrade').addEventListener('click',postGrade);
 $('scoreIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();postGrade();}});
 $('btnRubric').addEventListener('click',openGradeDetail);
+$('btnPreview').addEventListener('click',enterPreview);
+$('btnExitPreview').addEventListener('click',exitPreview);
+$('btnTryRubric').addEventListener('click',tryRubric);
 $('revChk').addEventListener('change',e=>{pushFlags({revisions:e.target.checked}).then(()=>flash(e.target.checked?'Students can now fix returned work and submit a revision.':'Revisions are off: once you send work back or grade it, that student cannot submit again.'));});
 $('practiceChk').addEventListener('change',e=>{pushFlags({practice:e.target.checked}).then(()=>flash(e.target.checked?'Practice mode is on: students see the flags while they work.':'Practice mode is off.'));});
 $('revPctIn').addEventListener('change',e=>{const v=Math.max(0,Math.min(100,Math.round(+e.target.value)||0));e.target.value=v;pushFlags({revPct:v}).then(()=>{if(A.viewing)loadAnswer(A.viewing);flash(`Revisions now earn back ${v}% of the points they win back.`);});});
