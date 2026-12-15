@@ -921,9 +921,12 @@ document.addEventListener('keydown',e=>{
    A total ending in ½ rounds up, except 23½, which rounds down to 23.
 ═══════════════════════════════════════════════════ */
 function givenRN(){const c=BEATS[0]&&BEATS[0].chord;return c&&c.rn?{0:{rn:c.rn,fig:c.fig}}:{};}
-function rnMark(u,c){
+/* A cadential 6/4 can be labelled either way: I⁶₄ (i⁶₄) or V⁶₄ — both count. */
+function isCad64(c,next){const k=normRF(c),n=next?normRF(next.chord||next):null;return/^(I|i)$/.test(k.rn)&&k.fig==='6/4'&&!!n&&n.rn==='V';}
+function rnMark(u,c,next){
   if(!u||!u.rn)return'miss';const a=normRF(u),k=normRF(c);
-  return a.rn===k.rn&&a.fig===k.fig?'ok':a.rn===k.rn?'half':'err';
+  const names=isCad64(c,next)?[k.rn,'V']:[k.rn];
+  return names.includes(a.rn)&&a.fig===k.fig?'ok':names.includes(a.rn)?'half':'err';
 }
 function computeAPScore(beats=BEATS,rnMap=userRN,ovMap=userOV){
   let sPts=0,bPts=0,rnPts=0;
@@ -932,7 +935,7 @@ function computeAPScore(beats=BEATS,rnMap=userRN,ovMap=userOV){
     const ov=ovMap[i]||{};
     if(ov.s!=null&&ov.s===beat.s)sPts++;
     if(ov.b!=null&&ov.b===beat.b)bPts++;
-    const m=rnMark(rnMap[i],beat.chord);rnPts+=m==='ok'?1:m==='half'?0.5:0;
+    const m=rnMark(rnMap[i],beat.chord,beats[i+1]);rnPts+=m==='ok'?1:m==='half'?0.5:0;
   });
   const pitchTotal=sPts+bPts,raw=pitchTotal+rnPts,frac=raw-Math.floor(raw);
   const apScore=frac===0?raw:raw===23.5?23:Math.ceil(raw);
@@ -950,8 +953,8 @@ function checkBoth(){
       const st=ov[v]==null?'miss':ov[v]===beat[v]?'ok':'err';ovCheckState[i][v]=st==='miss'?null:st;
       rows[v].push(st==='ok'?'<span class="cell-ok">✓</span>':`<span class="${st==='miss'?'cell-miss':'cell-bad'}">${st==='miss'?'—':'✗ '+midiName(ov[v],i)}</span><small>${midiName(beat[v],i)}</small>`);
     });
-    const m=rnMark(userRN[i],beat.chord);rnCheckState[i]=m;
-    rows.rn.push(m==='ok'?`<span class="cell-ok">✓</span>`:`<span class="${m==='half'?'cell-half':m==='miss'?'cell-miss':'cell-bad'}">${m==='half'?'½':m==='miss'?'—':'✗'}</span><small>${labelHTML(beat.chord)}</small>`);
+    const m=rnMark(userRN[i],beat.chord,BEATS[i+1]);rnCheckState[i]=m;
+    rows.rn.push(m==='ok'?`<span class="cell-ok">✓</span>`:`<span class="${m==='half'?'cell-half':m==='miss'?'cell-miss':'cell-bad'}">${m==='half'?'½':m==='miss'?'—':'✗'}</span><small>${labelHTML(beat.chord)}${isCad64(beat.chord,BEATS[i+1])?' or '+labelHTML({rn:'V',fig:'6/4'}):''}</small>`);
     paintDZ(document.querySelector(`.drop-zone[data-idx="${i}"]`),userRN[i],m==='ok'?'ok':m==='half'?'half':m==='err'?'err':undefined);
   });
   const bar=(lbl,n)=>`<span>${lbl}</span><span class="bar"><i style="width:${n/8*100}%"></i></span><span class="n">${fmtPts(n)} / 8</span>`;
@@ -1570,7 +1573,7 @@ function gradeSubmission(ex,sub){
   for(let i=1;i<beats.length;i++){
     const b=beats[i],o=ov[i]||{},u=rn[i];
     if(u||o.s!=null||o.b!=null)any=true;
-    const m=rnMark(u,b.chord);
+    const m=rnMark(u,b.chord,beats[i+1]);
     if(m==='miss'){T('Roman numerals left blank');missRN.push(i);}
     else if(m==='err'){T('Wrong Roman numeral');missRN.push(i);}
     else if(m==='half'){T('Wrong inversion figure');missRN.push(i);}
