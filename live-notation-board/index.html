@@ -218,7 +218,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · figure accidentals</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · suspensions</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -328,7 +328,7 @@ body.lti .no-lti{display:none!important}
       <button type="button" class="ghost" id="btnOptions" aria-expanded="true">Options</button>
       <button type="button" class="ghost" id="btnLibrary">Library</button>
       <button type="button" class="ghost" id="btnImport" title="Put a Bach chorale or a MusicXML file on the board">Import score</button>
-      <button type="button" class="ghost" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
+      <button type="button" class="ghost no-lti" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
       <button type="button" class="ghost no-lti" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
       <label class="chk no-lti"><input type="checkbox" id="autoSend"> Send as I write</label>
       <button type="button" class="ghost lti-only" id="btnPreview" title="See and try this assignment the way students get it. Nothing is saved.">Student view</button>
@@ -351,7 +351,6 @@ body.lti .no-lti{display:none!important}
         <label class="chk"><input type="checkbox" id="numbersChk" checked> Measure numbers</label>
         <label class="chk" title="Students can add to what you wrote but cannot change or erase it"><input type="checkbox" id="lockChk"> Lock my notes</label>
         <label class="chk" title="Dictation: students hear your notes but do not see them"><input type="checkbox" id="hideChk"> Dictation (hide my notes)</label>
-        <button type="button" class="ghost" id="btnRec" title="Save exactly how your pen writes, so the handwriting reader can be tuned to you">Record handwriting</button>
       </div>
       <div class="rowbar opts" id="classRow">
         <span class="olbl">Class</span>
@@ -397,18 +396,6 @@ body.lti .no-lti{display:none!important}
         <button type="button" class="btn t-only" id="btnSendBack">Send back to student</button>
         <button type="button" class="btn btn-go" id="btnBack">Back to my board</button>
       </span>
-    </div>
-    <div class="note" id="recBar" style="align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-      <b>Recording handwriting</b>
-      <label class="chk">I'm writing
-        <select id="recLabel">
-          <option>Quarter, stem up</option><option>Quarter, stem down</option><option>Half, stem up</option><option>Half, stem down</option>
-          <option>Whole</option><option>Eighth with a flag</option><option>Beamed eighths</option><option>Sixteenths</option>
-          <option>Dotted note</option><option>Chord</option><option>SATB beat (four voices)</option><option>Other / mixed</option>
-        </select></label>
-      <span class="status" id="recCount">0 samples</span>
-      <button type="button" class="btn" id="recSave">Download</button>
-      <button type="button" class="ghost" id="recStop">Stop</button>
     </div>
     <div class="note lti-only" id="gradeNote"><span id="gradeText"></span><button type="button" class="btn" id="btnRubric">See the rubric</button></div>
     <div class="qbar lti-only hide" id="qbar"></div>
@@ -945,6 +932,17 @@ function checkVoices(board){
     // C4. chordal 7th approached by a descending leap of a 4th or more
     if(ci&&ci.is7)VK.forEach(v=>{if(both(v)&&pcOf(cur[v])===ci.pcs[3]&&prev[v]-cur[v]>=5)C(`chordal 7th approached by a descending leap (${VFULL[v]})`,[v]);});
   }
+  /* a non-chord tone on the beat: if the chord is right once the moving voices step on over the same
+     bass note, the beat's spelling and doubling flags go (a suspension's 4–3 is fine) */
+  const chordAt=sl=>issues.some(x=>x.sev==='chord'&&x.slot===sl);
+  M.forEach((m,i)=>{
+    if(!m.full||!chordAt(m.slot))return;
+    for(let j=i+1;j<M.length&&M[j].ev.B===m.ev.B;j++){
+      const x=M[j];if(!x.full)continue;
+      if(!VK.every(v=>x.dia[v]===m.dia[v]||Math.abs(x.dia[v]-m.dia[v])===1))break;   // only stepwise motion resolves
+      if(!chordAt(x.slot)){for(let q=issues.length-1;q>=0;q--)if(issues[q].sev==='chord'&&issues[q].slot===m.slot)issues.splice(q,1);break;}
+    }
+  });
   issues.keyName=`${k.vex.replace('#','♯').replace(/b$/,'♭')} major`;
   if(minor)issues.keyName=k.label.split(' / ')[1];
   return issues;
@@ -1102,6 +1100,20 @@ function labelChecks(board,qBoard,R){
   const K=keyInfo(board,labels.map(l=>l.t));
   const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
   const momentFor=l=>{let best=null;moments.forEach(m=>{const q=slotXY(g,m.slot);if(q.row!==Math.floor(l.y/g.rowH))return;const off=Math.abs(q.x-7-l.x);if(off<=24&&(!best||off<best.off))best={m,off};});return best&&best.m;};
+  // A non-chord tone on the beat (suspension, appoggiatura, accented passing tone) is fine if the chord is
+  // right once it resolves: later moments over the same held bass note, before the next label, also count.
+  const lab=new Set(labels.map(x=>{const mm=momentFor(x);return mm&&mm.slot;}));
+  const settle=(m,test)=>{
+    settle.at=m;let why=test(m);if(!why)return'';
+    for(let j=moments.indexOf(m)+1;j<moments.length;j++){
+      const x=moments[j];if(lab.has(x.slot))break;
+      if(!x.bassNote||!m.bassNote||x.bassNote.slot!==m.bassNote.slot||x.bassNote.midi!==m.bassNote.midi)break;
+      const moved=x.notes.filter(n=>!m.notes.some(o=>o.v===n.v&&o.d===n.d));
+      if(!moved.every(n=>m.notes.some(o=>o.v===n.v&&Math.abs(o.d-n.d)===1)))break;     // only stepwise motion resolves
+      const w=test(x);if(!w)return'';why=w;settle.at=x;
+    }
+    return why;
+  };
   labels.forEach(l=>{
     const m=momentFor(l);if(!m)return;
     const giv=isGiven(l),P=parseLabel(l.t),figs=P&&P.num?null:parseFigures(l.t);
@@ -1111,8 +1123,8 @@ function labelChecks(board,qBoard,R){
     const base={slot:m.slot,notes:m.notes.map(n=>({v:n.v,slot:n.slot,d:n.d})),incomplete,label:l.t,given:giv&&!own,own};
     if(P&&P.num){
       const spec=rnSpec(P,K,false);if(!spec)return;
-      const c=identifyChord(m.notes.map(n=>n.midi),m.bass,K.tonicPc);
-      const why=incomplete?'':specProblem(m,spec,spec.name,true);
+      const why=incomplete?'':settle(m,x=>specProblem(x,spec,spec.name,true)),mr=why?settle.at:m;
+      const c=identifyChord(mr.notes.map(n=>n.midi),mr.bass,K.tonicPc);
       const read=readAsRN(c,K);
       if(giv&&!own)res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the numeral",
         text:incomplete?`${where(m.slot)}: the chord for ${spec.name} is not written yet`:`${where(m.slot)}: ${why}`+(read===spec.name?'':`. Your notes spell ${read}`)}));
@@ -1120,7 +1132,7 @@ function labelChecks(board,qBoard,R){
         text:`${where(m.slot)}: ${prettyRN(l.t)} doesn't match the notes (${why})`+(read===spec.name?'':`. They spell ${read}`)}));
     }else if(figs&&giv&&!own&&R.given){
       const ft=/^\d\d$/.test(l.t.trim())?l.t.trim()[0]+'/'+l.t.trim()[1]:l.t.trim(),spec=figSpec(figs,m.bassNote,board),what=`the figure ${ft}`;
-      const why=incomplete?'':specProblem(m,spec,what,false);
+      const why=incomplete?'':settle(m,x=>specProblem(x,spec,what,false));
       res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the figures",
         text:incomplete?`${where(m.slot)}: the chord for the figure ${ft} is not written yet`:`${where(m.slot)}: ${why}`}));
     }
@@ -1672,7 +1684,6 @@ function flushInk(){
   });
   if(JSON.stringify(b.notes)===before){B.history.pop();if(merged){redraw();changed();HW.last=null;}}
   else{redraw();changed();HW.last={strokes:pend,at:performance.now(),snap:B.history[B.history.length-1],after:JSON.stringify(B.board)};}
-  if(REC.on)recordBatch(pend,r,merged,since,beforeNotes);
   if(r.msgs.length)flash(r.msgs[0]);
 }
 function inkNear(a,c){                                       // does any stroke of c come within reach of a stroke of a?
@@ -1705,32 +1716,6 @@ function withVoice(v,fn){
   try{return fn();}finally{B.voice=keep;HW.lastVoice[LAYERS[v].staff]=v;}
 }
 
-/* ── Recording handwriting: every batch the reader sees, with timing, what it read and what went on the board ── */
-const REC={on:false,samples:[]};
-try{REC.samples=JSON.parse(localStorage.getItem('lnb_hwrec')||'[]');}catch(e){}
-function recordBatch(pend,r,merged,since,beforeNotes){
-  const t0=Math.min(...pend.map(s=>s.t0||0)),after=B.board.notes,changes=[];
-  LAYER_KEYS.forEach(lk=>{const a=beforeNotes[lk]||{},z=after[lk];
-    new Set(Object.keys(a).concat(Object.keys(z))).forEach(k=>{if(JSON.stringify(a[k])!==JSON.stringify(z[k]))changes.push({lk,slot:+k,was:a[k]||null,now:z[k]||null});});});
-  const g=B.g;
-  REC.samples.push({label:$('recLabel').value,at:new Date().toISOString(),merged,sincePrevMs:since==null?null:Math.round(since),
-    strokes:pend.map(s=>({start:Math.round((s.t0||0)-t0),end:Math.round((s.t1||0)-t0),type:s.type||'',p:s.p,t:s.t||[]})),
-    read:{notes:r.notes.map(n=>({x:+n.x.toFixed(1),y:+n.y.toFixed(1),dur:n.dur,vdir:n.vdir||0})),small:r.small,msgs:r.msgs},changes,
-    board:{staves:B.board.staves,vmode:B.board.vmode,meter:B.board.meter,measures:B.board.measures,key:B.board.key,palette:B.dur,voice:B.voice,autoVoice:autoVoiceOn(),zoom:B.zoom},
-    geom:{A:g.A,mw:g.mw,sw:g.sw,rowH:g.rowH,T0:g.T0,B0:g.B0,perRow:g.perRow}});
-  try{localStorage.setItem('lnb_hwrec',JSON.stringify(REC.samples));}catch(e){}
-  paintRec();
-}
-function paintRec(){$('recBar').style.display=REC.on?'flex':'none';const n=REC.samples.length;$('recCount').textContent=n+' sample'+(n===1?'':'s');$('btnRec').classList.toggle('on',REC.on);}
-function startRec(){
-  REC.on=true;paintRec();if(B.mode!=='draw')setMode('draw');
-  flash('Recording. Pick what you are about to write, then write it several times, the way you normally do. Download when you are done and send me the file.',true);
-}
-function saveRec(){
-  if(!REC.samples.length){flash('Nothing recorded yet. Write some notes with the pencil first.');return;}
-  const data={app:'Notation Board',version:'Nov 15',device:navigator.userAgent,screen:[screen.width,screen.height,devicePixelRatio],wait:HW.WAIT,join:HW.JOIN,samples:REC.samples};
-  download(new Blob([JSON.stringify(data)],{type:'application/json'}),'handwriting-samples-'+new Date().toISOString().slice(0,10)+'.json');
-}
 function dropInk(){clearTimeout(HW.timer);HW.pend.forEach(s=>s.el.remove());HW.pend=[];}
 
 function onMove(e){
@@ -2486,7 +2471,7 @@ function rubricScore(board,q){
   if(!iss){say('This question is not a four-voice grand staff, so the rubric cannot score it. Score it yourself.');return Object.assign(res(0,0),{none:true});}
   const g=geometry(board),M=iss.M,given=givenSlots(tb);
   // the beats your board gives notes on, plus every other beat where the student wrote all four voices
-  const chords=[...new Set(given.concat(M.filter(m=>m.full).map(m=>m.slot)))].filter(sl=>sl<g.n*g.bar).sort((a,b)=>a-b);
+  const chords=[...new Set(given.concat(M.filter(m=>m.full&&m.ev.B&&m.ev.B.slot===m.slot).map(m=>m.slot)))].filter(sl=>sl<g.n*g.bar).sort((a,b)=>a-b);   // a new chord is a new bass note
   const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
   const chordNotes=sl=>{const m=M.find(x=>x.slot===sl);return m?VK.filter(v=>m.ev[v]).map(v=>({v,slot:m.ev[v].slot,d:m.ev[v].d})):[];};
   const union=list=>{const seen=new Set();return[].concat(...list.map(x=>x.notes||[])).filter(n=>{const k=n.v+':'+n.slot;if(seen.has(k))return false;seen.add(k);return true;});};
@@ -3030,8 +3015,9 @@ function showIssues(){
   const cq=curQ(),ownT=A.role==='teacher'&&!A.viewing;
   // numerals and figures are always read for the flags (practice mode, returned work, your own board); the rubric switches only decide points
   const lall=cq&&(A.role==='teacher'||stu)?labelChecks(B.board,ownT?B.board:cq.board,Object.assign({},cq.rubric,{given:true,labels:true})):[];
-  const lres=lall.filter(r=>!r.ok&&!r.incomplete);
+  const lres0=lall.filter(r=>!r.ok&&!r.incomplete);
   const m=A.viewing&&!(A.lti&&QS.set)?A.viewing.match:null;
+  const lres=rub?lres0.filter(r=>!rub.lines.some(t=>t.startsWith(r.text))):lres0;   // already in the rubric list: shown once
   if(!list&&!m&&!rub&&!lres.length){box.classList.add('hide');return;}
   box.classList.remove('hide');box.innerHTML='';
   const line=t=>{const h=document.createElement('b');h.textContent=t;h.style.display='block';box.appendChild(h);};
@@ -3048,6 +3034,11 @@ function showIssues(){
     line(`${ownT?'Your numerals':'Numerals and figures'}, read in ${lall.keyName}: ${lres.length} to check (tap one to see its chord)`);
     const ul=document.createElement('ul');lres.forEach((r,j)=>ul.appendChild(flagItem(r.text,r.notes,'L','n'+j)));ul.style.marginBottom='8px';box.appendChild(ul);
   }
+  if(list&&rub){                                             // flags the rubric already lists are shown once, in the rubric
+    const said=rub.lines.join(' ').toLowerCase(),kn=list.keyName,all=list.length;
+    list=list.filter(i=>!said.includes(i.text.replace(/ \(into .*\)$/,'').replace(/ \([^)]*\)$/,'').toLowerCase()));list.keyName=kn;list.shown=all-list.length;
+  }
+  if(list&&list.shown&&!list.length)line(`Part-writing check, read in ${list.keyName}: nothing beyond the rubric`);else
   if(list)line(list.length?`Part-writing check, read in ${list.keyName}: ${list.length} flag${list.length>1?'s':''}`+(list.some(i=>i.notes&&i.notes.length)?' (tap one to see its notes)':''):`Part-writing check, read in ${list.keyName}: nothing flagged`);
   box.classList.toggle('clean',!(list&&list.length)&&!(m&&(m.right<m.total||m.extra))&&!(rub&&rub.lines.length)&&!lres.length);
   if(list&&list.length){const ul=document.createElement('ul');list.slice(0,12).forEach((i,j)=>{
@@ -3086,8 +3077,9 @@ function revStats(a){
 /* open an answer with the first flag of the chosen class pattern already circled */
 function autoFlag(kind){
   const list=checkVoices(B.board);if(!list)return;
-  const j=list.slice(0,12).findIndex(i=>i.kind===kind);if(j<0)return;
-  const li=document.querySelector(`#issues li[data-key="f${j}"]`);if(li&&!li.classList.contains('on'))li.click();
+  const hit=list.find(i=>i.kind===kind);if(!hit)return;
+  const stem=hit.text.replace(/ \(into .*\)$/,'').replace(/ \([^)]*\)$/,'').toLowerCase();     // in the flag list, or in the rubric list when it is there
+  const li=[...document.querySelectorAll('#issues li.hl')].find(x=>x.textContent.toLowerCase().includes(stem));if(li&&!li.classList.contains('on'))li.click();
 }
 /* a list item that lights up its notes when tapped */
 function flagItem(text,notes,sev,key){
@@ -3629,9 +3621,6 @@ $('btnSend').addEventListener('click',send);
 $('btnNewQ').addEventListener('click',askNewQuestion);
 $('btnAutoV').addEventListener('click',()=>{AUTOV.on=!AUTOV.on;try{localStorage.setItem('lnb_autovoice',AUTOV.on?'on':'off');}catch(e){}
   paintDock();flash(AUTOV.on?'Auto voice is on. Writing by hand, stems up go to soprano or tenor and stems down to alto or bass. Tapped and typed notes still use the S A T B buttons.':'Auto voice is off. Handwritten notes go to the voice you pick.');});
-$('btnRec').addEventListener('click',()=>{if(REC.on){REC.on=false;paintRec();}else startRec();});
-$('recStop').addEventListener('click',()=>{REC.on=false;paintRec();});
-$('recSave').addEventListener('click',saveRec);
 $('promptIn').addEventListener('input',()=>{$('sendStatus').textContent='Changes not sent';autosave();});
 $('btnOptions').addEventListener('click',()=>{const open=$('optRows').classList.toggle('shut');$('btnOptions').setAttribute('aria-expanded',!open);});
 $('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
