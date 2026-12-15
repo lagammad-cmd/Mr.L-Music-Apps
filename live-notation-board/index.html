@@ -218,7 +218,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · rescore all</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · figure accidentals</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -725,7 +725,20 @@ function canonLabel(raw){
 function labelNode(l){
   const t=svgEl('text',{x:l.x,y:l.y,'font-family':"'Times New Roman',Times,serif",'font-size':22,'font-weight':600,fill:l.c||INK});
   const P=parseLabel(l.t);
-  if(!P){t.textContent=l.t;return t;}
+  if(!P){
+    // figured bass with accidentals (#6, 6b, n, 7/#): shown with ♯ ♭ ♮, stacked top to bottom like printed figures
+    const raw=String(l.t||'').replace(/\s+/g,'');
+    if(parseFigures(raw)){
+      const sym=x=>x.replace(/#/g,'♯').replace(/n/g,'♮').replace(/b/g,'♭');
+      const toks=raw.includes('/')?raw.split('/'):(raw.match(/[#bn♯♭♮+\\]?\d[#bn♯♭♮+\\]?|[#bn♯♭♮]/g)||[raw]);
+      t.setAttribute('font-size',16);
+      toks.forEach((tok,i)=>{const sp=svgEl('tspan',{x:l.x,dy:i?16:(toks.length>1?-8*(toks.length-1):0)});
+        sym(tok).split(/([♯♭♮])/).filter(Boolean).forEach(part=>{const q=svgEl('tspan',/[♯♭♮]/.test(part)?{'font-size':20,'font-family':"'Apple Symbols','Segoe UI Symbol','Noto Music','DejaVu Sans',serif"}:{});q.textContent=part;sp.appendChild(q);});
+        t.appendChild(sp);});
+      return t;
+    }
+    t.textContent=l.t;return t;
+  }
   let dy=0;                                                  // tspans move relative to the one before: track the height we are at
   const span=(txt,at,attrs)=>{const s=svgEl('tspan',Object.assign({dy:at-dy},attrs||{}));dy=at;s.textContent=txt;t.appendChild(s);};
   const FW=7.4;                                              // width of one 14-pt figure
