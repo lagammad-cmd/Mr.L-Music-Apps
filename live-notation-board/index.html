@@ -218,7 +218,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · score import</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · numeral key fix</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -1102,9 +1102,9 @@ function labelChecks(board,qBoard,R){
       const why=incomplete?'':specProblem(m,spec,spec.name,true);
       const read=readAsRN(c,K);
       if(giv&&!own)res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the numeral",
-        text:incomplete?`${where(m.slot)}: the chord for ${spec.name} is not written yet`:`${where(m.slot)}: ${why}. Your notes spell ${read}`}));
+        text:incomplete?`${where(m.slot)}: the chord for ${spec.name} is not written yet`:`${where(m.slot)}: ${why}`+(read===spec.name?'':`. Your notes spell ${read}`)}));
       else res.push(Object.assign(base,{type:own?'own':'labels',ok:!why,kind:"Numeral doesn't match the notes",
-        text:`${where(m.slot)}: ${prettyRN(l.t)} doesn't match the notes (${why}). They spell ${read}`}));
+        text:`${where(m.slot)}: ${prettyRN(l.t)} doesn't match the notes (${why})`+(read===spec.name?'':`. They spell ${read}`)}));
     }else if(figs&&giv&&!own&&R.given){
       const ft=/^\d\d$/.test(l.t.trim())?l.t.trim()[0]+'/'+l.t.trim()[1]:l.t.trim(),spec=figSpec(figs,m.bassNote,board),what=`the figure ${ft}`;
       const why=incomplete?'':specProblem(m,spec,what,false);
@@ -2491,6 +2491,7 @@ function rubricScore(board,q){
     raw+=R.conn-lost;
   }
   if(R.rn){
+    let nc=null;const notesCheck=()=>nc||(nc=labelChecks(board,tb,Object.assign({},R,{given:false,labels:true})));
     const keys=R.key.split(/[\s,;]+/).filter(Boolean);
     const labels=(board.labels||[]).filter(l=>!l.g&&!l.m);
     chords.forEach((sl,k)=>{
@@ -2499,7 +2500,12 @@ function rubricScore(board,q){
       const near=labels.filter(l=>Math.floor(l.y/g.rowH)===q2.row&&Math.abs(l.x-(q2.x-7))<=24).sort((a,b)=>Math.abs(a.x-q2.x)-Math.abs(b.x-q2.x))[0];
       if(!near)say(`Chord ${k+1} numeral: missing (expected ${keys[k]}) (−${R.rnPts})`,chordNotes(sl));
       else if(normRN(near.t)!==normRN(keys[k]))say(`Chord ${k+1} numeral: wrote ${near.t}, expected ${keys[k]} (−${R.rnPts})`,chordNotes(sl));
-      else raw+=R.rnPts;
+      else{
+        // the right numeral only counts if the student's own notes spell it (the numerals-vs-notes check, when on, already takes off for this)
+        const miss=!R.labels&&notesCheck().find(r=>!r.ok&&!r.incomplete&&r.label===near.t&&r.slot===sl);
+        if(miss)say(`Chord ${k+1} numeral: ${near.t} is the right answer, but ${miss.text.replace(/^[^:]*:\s*/,'').replace(/^.*?\((.*)\)(\. |$)/,'$1$2')} (−${R.rnPts})`,chordNotes(sl));
+        else raw+=R.rnPts;
+      }
     });
   }
   if(R.given||R.labels){                                     // chords against numerals / figures
