@@ -218,7 +218,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · rubric chords</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · rescore all</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -362,7 +362,6 @@ body.lti .no-lti{display:none!important}
         <label class="chk lti-only" title="When you send work back or grade it, students see the part-writing flags on their own work and can tap each one to see the notes"><input type="checkbox" id="showFlagsChk"> Students see flags on returned work</label>
         <label class="chk lti-only" title="Practice: students see the flags live while they write, and can tap them"><input type="checkbox" id="practiceChk"> Practice mode: flags while they work</label>
         <label class="chk lti-only" title="After you send work back or grade it, students may fix it and submit again"><input type="checkbox" id="revChk" checked> Allow revisions</label>
-        <label class="chk lti-only" id="revPctRow" title="When a student revises returned work, the suggested score gives back this share of the points they won back">Revision credit <input type="number" id="revPctIn" min="0" max="100" step="5" value="50">%</label>
         <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
       </div>
     </div>
@@ -446,6 +445,7 @@ body.lti .no-lti{display:none!important}
       <span class="grp" style="gap:10px;flex-wrap:wrap">
         <button type="button" class="ghost" id="btnCompare" aria-pressed="false">Compare</button>
         <button type="button" class="ghost" id="btnAllPdf">Download all as PDF</button>
+        <button type="button" class="ghost lti-only" id="btnRescore" title="Score every graded answer again with the rubric as it is now, and update Schoology">Rescore all</button>
         <label class="chk"><input type="checkbox" id="hideNames"> Hide names</label>
       </span>
     </div>
@@ -2366,7 +2366,7 @@ const clone=b=>parseBoard(JSON.stringify(b));
 function normRubric(r){
   r=r||{};const n=(v,d)=>{v=+v;return isFinite(v)&&v>=0?Math.min(100,v):d;};
   return{on:!!r.on,chord:n(r.chord,1),conn:n(r.conn,1),D:n(r.D,1),C:n(r.C,0.5),rn:!!r.rn,rnPts:n(r.rnPts,1),key:String(r.key||'').slice(0,400),
-    given:!!r.given,givenPts:n(r.givenPts,1),labels:!!r.labels,labelPts:n(r.labelPts,1)};
+    given:true,givenPts:n(r.givenPts,1),labels:true,labelPts:n(r.labelPts,1)};   // numerals and figures always count when the rubric is on; 0 points turns one off
 }
 function toSet(json,prompt){
   let o=null;try{o=typeof json==='string'?(json?JSON.parse(json):null):json;}catch(e){}
@@ -2512,12 +2512,10 @@ function rubricScore(board,q){
   }
   if(R.given||R.labels){                                     // chords against numerals / figures
     const lc=labelChecks(board,tb,R);
-    if(R.given)lc.filter(r=>r.type==='given').forEach(r=>{max+=R.givenPts;if(r.ok)raw+=R.givenPts;else say(`${r.text} (−${R.givenPts})`,r.notes,'D');});
-    if(R.labels)chords.forEach((sl,k)=>{
-      max+=R.labelPts;const r=lc.find(x=>x.type==='labels'&&x.slot===sl);
-      if(!r)say(`Chord ${k+1} (${where(sl)}): no numeral (−${R.labelPts})`,chordNotes(sl));
-      else if(r.ok)raw+=R.labelPts;else say(`${r.text} (−${R.labelPts})`,r.notes,'D');
-    });
+    if(R.givenPts>0)lc.filter(r=>r.type==='given').forEach(r=>{max+=R.givenPts;if(r.ok)raw+=R.givenPts;else say(`${r.text} (−${R.givenPts})`,r.notes,'D');});
+    // every numeral the student typed under a chord is worth labelPts, and only counts if their notes spell it.
+    // A chord with no numeral costs nothing here (the answer-key check above covers numerals you require).
+    if(R.labelPts>0)lc.filter(r=>r.type==='labels'&&!r.incomplete).forEach(r=>{max+=R.labelPts;if(r.ok)raw+=R.labelPts;else say(`${r.text} (−${R.labelPts})`,r.notes,'D');});
   }
   if(!chords.length)say('No complete chords yet.');
   return res(Math.max(0,raw),max);
@@ -2547,16 +2545,14 @@ function openRubric(){
   const kl=document.createElement('div');kl.className='full';
   const kh=document.createElement('div');kh.className='hint';kh.textContent='The expected numeral for each chord, in order, separated by spaces. Students type theirs with the V⁶ label tool under each chord. Leave a chord out of the count by ending the list early.';
   kl.append(key,kh);f.appendChild(kl);
-  const gv=chk(R.given),gp=num(R.givenPts),lb=chk(R.labels),lp=num(R.labelPts);
+  const gp=num(R.givenPts),lp=num(R.labelPts);
   const sep=document.createElement('div');sep.className='full hint';sep.style.cssText='border-top:1px solid var(--line);padding-top:10px;font-size:.84rem;color:var(--ink2)';
-  sep.textContent='Points for numerals and figures. (The flags always read them: students see them in practice mode or on returned work, and you see them on your board.)';f.appendChild(sep);
-  row('Chords must match my numerals or figures',gv,'Type numerals (FRQ 6) or figures (FRQ 5) under the beats on your board. Each chord a student writes must spell them.');
-  row('Points per chord',gp);
-  row("Students' numerals must match their own notes",lb,'Checks the numerals students type under their chords. Any correct label counts.');
-  row('Points per chord',lp);
-  const paint=()=>{[cp,vp,dp,cc,rn,rp,key].forEach(el=>el.disabled=!on.checked);rp.disabled=key.disabled=!on.checked||!rn.checked;gp.disabled=!on.checked||!gv.checked;lp.disabled=!on.checked||!lb.checked;};
-  const save=()=>{q.rubric=normRubric({on:on.checked,chord:cp.value,conn:vp.value,D:dp.value,C:cc.value,rn:rn.checked,rnPts:rp.value,key:key.value,given:gv.checked,givenPts:gp.value,labels:lb.checked,labelPts:lp.value});paint();drawQBar();teacherChanged();showIssues();};
-  [on,cp,vp,dp,cc,rn,rp,key,gv,gp,lb,lp].forEach(el=>el.addEventListener('change',save));paint();
+  sep.textContent='Numerals and figures. These read the notes, so a label only counts if the chord really is that chord. Set a value to 0 to leave it out of the score.';f.appendChild(sep);
+  row('Each chord that must match my numerals or figures',gp,'When you type numerals (FRQ 6) or figures (FRQ 5) under the beats on your board, each chord a student writes must spell them.');
+  row('Each numeral a student types',lp,"Lost when the student's own notes don't spell the numeral they wrote under them.");
+  const paint=()=>{[cp,vp,dp,cc,rn,rp,key].forEach(el=>el.disabled=!on.checked);rp.disabled=key.disabled=!on.checked||!rn.checked;gp.disabled=lp.disabled=!on.checked;};
+  const save=()=>{q.rubric=normRubric({on:on.checked,chord:cp.value,conn:vp.value,D:dp.value,C:cc.value,rn:rn.checked,rnPts:rp.value,key:key.value,givenPts:gp.value,labelPts:lp.value});paint();drawQBar();teacherChanged();showIssues();};
+  [on,cp,vp,dp,cc,rn,rp,key,gp,lp].forEach(el=>el.addEventListener('change',save));paint();
   const done=document.createElement('button');done.type='button';done.className='btn btn-go';done.textContent='Done';done.style.marginTop='16px';done.addEventListener('click',closeModal);body.appendChild(done);
 }
 /* ── Student view (teacher preview) ──
@@ -2686,7 +2682,7 @@ function syncFlags(){
   if(t){
     $('allowSaveChk').checked=!!f.save;
     $('btnFreeze').textContent=f.frozen?'Reopen answers':'Freeze answers';$('btnFreeze').classList.toggle('btn-go',!!f.frozen);$('btnFreeze').setAttribute('aria-pressed',!!f.frozen);
-    if(A.lti){$('showFlagsChk').checked=!!f.showFlags;$('practiceChk').checked=!!f.practice;$('revChk').checked=f.revisions!==false;show('revPctRow',f.revisions!==false);if(document.activeElement!==$('revPctIn'))$('revPctIn').value=f.revPct==null?50:f.revPct;$('scoreMax').textContent=totalPts();$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
+    if(A.lti){$('showFlagsChk').checked=!!f.showFlags;$('practiceChk').checked=!!f.practice;$('revChk').checked=f.revisions!==false;$('scoreMax').textContent=totalPts();$('btnFreeze').textContent=f.frozen?'Reopen submissions':'Close submissions';}
     $('btnTimer').textContent=f.timerEnd>Date.now()?'Stop timer':'Start timer';
     $('btnSpot').textContent=f.spot?'Stop showing':'Show to class';$('btnSpot').classList.toggle('btn-go',!!f.spot);
     show('spotChip',!!f.spot);
@@ -2885,17 +2881,40 @@ function loadAnswer(a){
     const max=totalPts();$('scoreIn').max=max;$('scoreMax').textContent=max;
     $('scoreIn').value=a.score!=null?a.score:(a.suggest!=null?a.suggest:'');
     $('suggestHint').textContent=a.suggest!=null?(a.score!=null&&a.score!==a.suggest?`rubric says ${a.suggest}`:a.score==null?'rubric suggestion':''):(a.partial!=null?`rubric covers ${a.partial} pts; add the rest`:'');
-    const rs=revStats(a),was=a.base&&a.base.score!=null?a.base.score:a.score;
-    if(rs&&was!=null){
-      const pct=A.flags.revPct==null?50:A.flags.revPct;
-      if(a.suggest!=null){const back=Math.max(0,a.suggest-was)*pct/100,sug=Math.round((was+back)*2)/2;$('scoreIn').value=sug;
-        $('suggestHint').textContent=`revision: was ${was}, rubric now ${a.suggest}, ${pct}% back`;}
-      else{$('scoreIn').value=was;$('suggestHint').textContent=`revision: was ${was}`;}
-    }
+    const was=a.base&&a.base.score!=null?a.base.score:null;
+    if(revStats(a)&&was!=null&&a.suggest!=null){$('scoreIn').value=a.suggest;$('suggestHint').textContent=`revision: was ${was}, rubric now ${a.suggest}`;}
     drawQBar();
   }
 }
 /* Schoology assessments: save a score and send it to the gradebook, then move to the next ungraded answer */
+/* Rescore all: every answer that already has a score gets the rubric's current score, posted to Schoology */
+function openRescore(){
+  if(!A.lti||!QS.set)return;
+  syncCur();
+  const all=submitted();all.forEach(a=>grade(a));
+  const ch=all.filter(a=>a.score!=null&&a.suggest!=null&&a.suggest!==a.score);
+  const body=openModal('Rescore all');
+  const p=document.createElement('p');
+  if(!all.some(a=>a.score!=null)){p.textContent='Nothing has been graded yet.';body.appendChild(p);return;}
+  if(!ch.length){p.textContent='Every graded answer already matches the rubric. Nothing to change.';body.appendChild(p);return;}
+  p.textContent=`${ch.length} graded answer${ch.length>1?'s':''} would change to the rubric's current score. This replaces those scores in Schoology, including any you typed yourself.`;body.appendChild(p);
+  const ul=document.createElement('ul');ul.style.cssText='margin:10px 0;padding-left:20px;line-height:1.7';
+  ch.forEach(a=>{const li=document.createElement('li');li.textContent=`${shownName(a)}: ${a.score} → ${a.suggest}`;ul.appendChild(li);});body.appendChild(ul);
+  const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent=`Post ${ch.length} new score${ch.length>1?'s':''}`;body.appendChild(go);
+  go.addEventListener('click',async()=>{
+    go.disabled=true;const max=totalPts();let ok=0,fail=0;
+    for(const a of ch){
+      go.textContent=`Posting ${ok+fail+1} of ${ch.length}…`;
+      try{
+        const v=a.suggest,detail={qs:QS.set.qs.map((q,i)=>{const r=a.rub&&a.rub[i];return{n:i+1,prompt:q.prompt,of:+q.pts||0,pts:r?r.pts:null,lines:r?r.lines:null};})};
+        const base=baseFor(a,v),r=await api('ltiGrade',A.code,a.sid,v,max,JSON.stringify(detail),JSON.stringify(base));
+        a.base=base;a.score=v;a.posted=r.posted;if(r.posted)ok++;else fail++;
+      }catch(e){fail++;}
+    }
+    drawAnswers();if(A.viewing)loadAnswer(A.viewing);closeModal();
+    flash(fail?`Rescored ${ok}. ${fail} could not be sent to Schoology; open those and press Post grade.`:`Rescored ${ok} answer${ok>1?'s':''}. Schoology has the new scores.`,!!fail);
+  });
+}
 async function postGrade(){
   const a=A.viewing;if(!a||!A.lti)return;
   const max=totalPts(),raw=$('scoreIn').value.trim(),v=parseFloat(raw);
@@ -3602,7 +3621,7 @@ $('recStop').addEventListener('click',()=>{REC.on=false;paintRec();});
 $('recSave').addEventListener('click',saveRec);
 $('promptIn').addEventListener('input',()=>{$('sendStatus').textContent='Changes not sent';autosave();});
 $('btnOptions').addEventListener('click',()=>{const open=$('optRows').classList.toggle('shut');$('btnOptions').setAttribute('aria-expanded',!open);});
-$('btnLibrary').addEventListener('click',openLibrary);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
+$('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
 $('allowSaveChk').addEventListener('change',e=>pushFlags({save:e.target.checked}));
 $('apChk').checked=AP.on;
 $('apChk').addEventListener('change',e=>{                             // the part-writing check, on or off
@@ -3634,7 +3653,7 @@ $('btnExitPreview').addEventListener('click',exitPreview);
 $('btnTryRubric').addEventListener('click',tryRubric);
 $('revChk').addEventListener('change',e=>{pushFlags({revisions:e.target.checked}).then(()=>flash(e.target.checked?'Students can now fix returned work and submit a revision.':'Revisions are off: once you send work back or grade it, that student cannot submit again.'));});
 $('practiceChk').addEventListener('change',e=>{pushFlags({practice:e.target.checked}).then(()=>flash(e.target.checked?'Practice mode is on: students see the flags while they work.':'Practice mode is off.'));});
-$('revPctIn').addEventListener('change',e=>{const v=Math.max(0,Math.min(100,Math.round(+e.target.value)||0));e.target.value=v;pushFlags({revPct:v}).then(()=>{if(A.viewing)loadAnswer(A.viewing);flash(`Revisions now earn back ${v}% of the points they win back.`);});});
+
 $('showFlagsChk').addEventListener('change',e=>{pushFlags({showFlags:e.target.checked}).then(()=>flash(e.target.checked?'Students now see the part-writing flags once you send work back or grade it.':'Students no longer see the flags.'));});
 $('hideNames').addEventListener('change',()=>{drawAnswers();if(A.viewing)loadAnswer(A.viewing);});
 $('codePill').addEventListener('click',openJoin);
