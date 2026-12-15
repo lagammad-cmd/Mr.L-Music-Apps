@@ -78,41 +78,33 @@ header {
    PRINT STYLESHEET
 ═══════════════════════════════════════════════════════ */
 @media print {
-  @page { size: landscape; margin: 0.5in; }
-  body > * { display: none !important; }
-  #printSheet { display: block !important; }
-  #printSheet {
-    background: #fff;
-    color: #000;
-    font-family: 'Times New Roman', serif;
-    width: 100%;
-  }
-  .ps-score, .ps-answer-row { break-inside: avoid; }
+  html, body { background:#fff !important; }
+  body > * { display:none !important; }
+  #printSheet { display:block !important; }
 }
-
-#printSheet {
-  display: none;
-  padding: 0;
-  font-family: 'Times New Roman', serif;
-  color: #000;
-}
-.ps-header {
-  padding-bottom: 6px;
-  margin-bottom: 10px;
-  border-bottom: 1.5px solid #000;
-}
-.ps-title {
-  font-size: 12pt;
-  font-style: italic;
-  font-family: 'Times New Roman', serif;
-}
-.ps-score { margin-bottom: 6px; }
-.ps-score svg { display: block; }
-.ps-answer-row {
-  position: relative;
-  margin-bottom: 10px;
-  overflow: visible;
-}
+#printSheet { display:none; font-family:'Times New Roman',Times,serif; color:#000; background:#fff; }
+.ps-page { break-after:page; }
+.ps-page:last-child { break-after:auto; }
+.ps-header { border-bottom:1.5px solid #000; padding-bottom:8px; margin-bottom:14px; }
+.ps-title { font-size:15pt; font-weight:bold; }
+.ps-lines { display:flex; gap:22px; margin-top:12px; font-size:11pt; }
+.ps-lines span { display:flex; align-items:flex-end; gap:6px; flex:2; }
+.ps-lines span:not(:first-child) { flex:1; }
+.ps-lines i { flex:1; border-bottom:1px solid #000; height:1em; }
+.ps-dir { font-size:10.5pt; font-style:italic; margin-top:10px; line-height:1.35; }
+.ps-ex { break-inside:avoid; margin:0 0 18px; }
+.ps-num { font-size:11pt; font-weight:bold; margin-bottom:2px; }
+.ps-num span { font-weight:normal; font-style:italic; }
+.ps-svg svg { display:block; }
+.pm-back { position:fixed; inset:0; background:rgba(28,26,24,.45); z-index:200; display:none; align-items:center; justify-content:center; padding:16px; }
+.pm-card { background:#fff; border-radius:10px; box-shadow:0 18px 50px rgba(0,0,0,.3); width:min(440px,100%); padding:18px 20px 16px; font-size:.9rem; }
+.pm-head { display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; }
+.pm-x { border:0; background:none; font-size:1rem; cursor:pointer; color:var(--ink3); }
+.pm-sec { font-family:'Courier Prime',monospace; font-size:.62rem; text-transform:uppercase; letter-spacing:.1em; color:var(--ink3); margin:14px 0 6px; }
+.pm-opt { display:flex; align-items:center; gap:7px; padding:3px 0; cursor:pointer; }
+.pm-row { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.pm-note { font-size:.78rem; color:var(--ink3); margin-top:4px; }
+.pm-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
 .sep { width:1px; height:24px; background:var(--border); margin:0 3px; }
 .key-wrap { display:flex; align-items:center; gap:6px; }
 .key-wrap label { font-family:'Courier Prime',monospace; font-size:.58rem; text-transform:uppercase; letter-spacing:.1em; color:var(--ink3); }
@@ -2532,216 +2524,168 @@ function endView(keepCurrent){
 }
 
 /* ═══════════════════════════════════════════════════════
-   PRINT
+   PRINT — a worksheet like the AP answer sheet: name line, directions, the exercise(s) drawn as
+   vector music (sharp at any size), numerals and figures stacked the way they are printed, and an
+   optional answer key on its own page.
 ═══════════════════════════════════════════════════════ */
+const PRINT={what:'blank',count:1,key:true,header:true,orient:'portrait'};
 function printWorksheet(){
-  if(!BEATS.length){ alert('Generate an exercise first.'); return; }
+  if(!BEATS.length)return;
+  closeRnPicker();
+  const inAssign=HAS_SERVER&&CLASS.role!=='teacher'&&CLASS.mode==='assignment';
+  let m=document.getElementById('printModal');
+  if(!m){m=document.createElement('div');m.id='printModal';m.className='pm-back';document.body.appendChild(m);
+    m.addEventListener('click',e=>{if(e.target===m)m.style.display='none';});}
+  const opt=(name,val,label,cur)=>`<label class="pm-opt"><input type="radio" name="${name}" value="${val}" ${String(cur)===String(val)?'checked':''}> ${label}</label>`;
+  m.innerHTML=`<div class="pm-card" role="dialog" aria-label="Print">
+    <div class="pm-head"><strong>Print</strong><button class="pm-x" onclick="document.getElementById('printModal').style.display='none'" aria-label="Close">✕</button></div>
+    <div class="pm-sec">What to print</div>
+    ${opt('pmWhat','blank','A blank worksheet of this exercise',PRINT.what)}
+    ${opt('pmWhat','work','My work as it is now',PRINT.what)}
+    ${opt('pmWhat','key','Just the answer key',PRINT.what)}
+    <div class="pm-sec">How many exercises</div>
+    <div class="pm-row">${[1,2,3,4,6].map(n=>opt('pmCount',n,n===1?'This one':n,PRINT.count)).join('')}</div>
+    <div class="pm-note">${inAssign?'During a class assignment only this exercise can be printed.':'Extra exercises are new ones in the key and mode chosen above. This exercise stays as it is.'}</div>
+    <div class="pm-sec">Options</div>
+    <label class="pm-opt"><input type="checkbox" id="pmKey" ${PRINT.key?'checked':''}> Add an answer key on a separate page</label>
+    <label class="pm-opt"><input type="checkbox" id="pmHeader" ${PRINT.header?'checked':''}> Name, date and class lines</label>
+    <div class="pm-row">${opt('pmOrient','portrait','Portrait (3 per page)',PRINT.orient)}${opt('pmOrient','landscape','Landscape (2 per page)',PRINT.orient)}</div>
+    <div class="pm-acts"><button class="btn btn-clr" onclick="document.getElementById('printModal').style.display='none'">Cancel</button>
+      <button class="btn btn-prt" onclick="doPrint()">🖨 Print</button></div></div>`;
+  if(inAssign)m.querySelectorAll('input[name=pmCount]').forEach(r=>{r.disabled=r.value!=='1';if(r.value==='1')r.checked=true;});
+  m.style.display='flex';
+}
+function doPrint(){
+  const m=document.getElementById('printModal'),val=n=>(m.querySelector(`input[name=${n}]:checked`)||{}).value;
+  PRINT.what=val('pmWhat')||'blank';PRINT.count=+(val('pmCount')||1);PRINT.orient=val('pmOrient')||'portrait';
+  PRINT.key=$('pmKey').checked;PRINT.header=$('pmHeader').checked;
+  m.style.display='none';
 
-  const sheet = document.getElementById('printSheet');
-  sheet.innerHTML = '';
+  // collect the exercises: this one (with the student's notes) plus any new ones
+  const list=[{ex:exportExercise(),notes:JSON.parse(JSON.stringify(userNotes)),rn:Object.assign({},userRN)}];
+  if(PRINT.count>1){
+    const fbOpen=$('feedback').style.display!=='none',stash=list[0];
+    VIEW.loading=true;
+    try{
+      for(let k=1;k<PRINT.count;k++){generateExercise();list.push({ex:exportExercise(),notes:{},rn:{}});}
+      loadExercise(JSON.parse(JSON.stringify(stash.ex)));
+    }finally{VIEW.loading=false;}
+    userNotes=JSON.parse(JSON.stringify(stash.notes));userRN=Object.assign({},stash.rn);
+    buildCuesGrid();renderScore();updateSidebar();updateProgress();
+    if(fbOpen)checkAnswers();
+  }
 
-  const modeLabels = {
-    standard: 'Part Writing — Diatonic Harmony',
-    advanced:  'Part Writing — Secondary Dominants',
-    figured:   'Part Writing from Figured Bass',
+  const modeOf=list[0].ex.mode,figured=modeOf==='figured';
+  const title={standard:'Part-Writing from Roman Numerals',advanced:'Part-Writing from Roman Numerals: Secondary Dominants',figured:'Part-Writing from Figured Bass'}[modeOf]||'Part-Writing';
+  const directions=figured
+    ?'Realize the figured bass in four voices, following traditional eighteenth-century voice-leading procedures. The first chord is given. Write a Roman numeral for every chord in the blanks below the figures.'
+    :'Realize the Roman numerals in four voices, following traditional eighteenth-century voice-leading procedures. The first chord is given. Use only quarter and half notes.';
+  const sheet=$('printSheet');
+  const page=(heading,show,items)=>{
+    let h=`<section class="ps-page"><div class="ps-header"><div class="ps-title">${heading}</div>`;
+    if(PRINT.header&&show!=='key')h+=`<div class="ps-lines"><span>Name <i></i></span><span>Date <i class="short"></i></span><span>Class <i class="short"></i></span></div>`;
+    if(show!=='key')h+=`<div class="ps-dir">${directions}</div>`;
+    h+=`</div>`;
+    items.forEach((it,i)=>{h+=`<div class="ps-ex"><div class="ps-num">${items.length>1?(i+1)+'.':''} <span>${esc(KEY_DEFS[it.ex.keyId].name)}</span></div><div class="ps-svg" data-i="${i}" data-show="${show}"></div></div>`;});
+    return h+'</section>';
   };
-  const modeLabel = modeLabels[exerciseMode] || 'Part Writing';
+  const main=PRINT.what==='key'?'key':PRINT.what;
+  let html=page(main==='key'?title+' — answer key':title,main,list);
+  if(PRINT.key&&main!=='key')html+=page(title+' — answer key','key',list);
+  sheet.innerHTML=html;
+  sheet.querySelectorAll('.ps-svg').forEach(el=>{const it=list[+el.dataset.i];el.appendChild(renderPrintExercise(it,el.dataset.show));});
 
-  sheet.innerHTML = `
-    <div class="ps-header">
-      <div class="ps-title">${modeLabel} &nbsp;·&nbsp; Key of <strong>${KEY.name}</strong></div>
-    </div>
-    <div class="ps-score" id="psScore"></div>
-    <div class="ps-answer-row" id="psAnswerRow"></div>
-  `;
-
-  const layout = renderPrintScore(document.getElementById('psScore'));
-  const {totalW, staveXW, beatX} = layout;
-
-  const ansRow = document.getElementById('psAnswerRow');
-  ansRow.style.position = 'relative';
-  ansRow.style.width = totalW + 'px';
-  ansRow.style.height = (exerciseMode === 'figured' ? '52px' : '68px');
-  ansRow.style.borderTop = '1px solid #bbb';
-  ansRow.style.marginTop = '2px';
-
-  BEATS.forEach((beat, i) => {
-    const m = beat.measure;
-    const {x: sx, w: sw} = staveXW[m];
-
-    // Centre of this beat = actual x of the written note
-    const xCenter = beatX[i];
-
-    // Width available to the cue / answer line
-    const sameM = BEATS.filter(b => b.measure === m);
-    const k = sameM.indexOf(beat);
-    const next = sameM[k+1];
-    const spacing = next ? (beatX[next.idx] - xCenter) : 70;
-    const lineW = beat.isHalf ? 60 : Math.min(52, spacing * 0.85);
-
-    if(beat.beat === 0){
-      const mlbl = document.createElement('div');
-      mlbl.style.cssText = `
-        position:absolute; left:${sx+2}px; top:2px;
-        font-family:'Courier New',monospace; font-size:7pt; color:#888;
-      `;
-      mlbl.textContent = `m${m+1}`;
-      ansRow.appendChild(mlbl);
-    }
-
-    // Barline at end of measures 1 and 2 (aligned with the staff barline)
-    if(beat.beat === 3 && m < NUM_MEAS-1){
-      const bl = document.createElement('div');
-      bl.style.cssText = `
-        position:absolute; left:${sx+sw-1}px; top:0; bottom:0;
-        width:2px; background:#000;
-      `;
-      ansRow.appendChild(bl);
-    }
-
-    const line = document.createElement('div');
-    line.style.cssText = `
-      position:absolute;
-      left:${xCenter - lineW/2}px;
-      width:${lineW}px;
-      bottom:${exerciseMode==='figured' ? 18 : 10}px;
-      border-bottom:1.5px solid #000;
-      height:18px;
-    `;
-    ansRow.appendChild(line);
-
-    if(exerciseMode === 'figured'){
-      const figText = beat.chord.fig || '';
-      const fig = document.createElement('div');
-      fig.style.cssText = `
-        position:absolute;
-        left:${xCenter - lineW/2}px;
-        width:${lineW}px;
-        bottom:2px;
-        text-align:center;
-        font-family:'Times New Roman',serif;
-        font-size:9pt;
-        font-weight:bold;
-        color:#000;
-      `;
-      fig.textContent = figText;
-      ansRow.appendChild(fig);
-    } else {
-      const rn  = beat.chord.rn  || '';
-      const fig = beat.chord.fig || '';
-      const cue = document.createElement('div');
-      cue.style.cssText = `
-        position:absolute;
-        left:${xCenter - lineW/2 - 6}px;
-        width:${lineW + 12}px;
-        bottom:30px;
-        text-align:center;
-        font-family:'Times New Roman',serif;
-        font-size:10pt;
-        font-weight:bold;
-        color:#000;
-        line-height:1.2;
-        white-space:nowrap;
-      `;
-      cue.innerHTML = fig
-        ? `${rn}<br><span style="font-size:8pt;font-weight:normal">${fig}</span>`
-        : rn;
-      ansRow.appendChild(cue);
-    }
-  });
-
-  window.print();
+  let ps=document.getElementById('pageStyle');
+  if(!ps){ps=document.createElement('style');ps.id='pageStyle';document.head.appendChild(ps);}
+  ps.textContent=`@page{size:letter ${PRINT.orient};margin:.5in}`+
+    (PRINT.orient==='landscape'?'#printSheet .ps-ex{width:88%;margin-left:auto;margin-right:auto}':'');
+  setTimeout(()=>window.print(),60);
 }
 
-function renderPrintScore(container){
-  const VF = Vex.Flow;
-
-  const totalW = Math.max(container.parentElement?.clientWidth || 760, 700);
-  const accW = 20 + KEY.accCount * 14;
-  const firstExtra = 62 + accW;
-  const perM = Math.floor((totalW - 10 - firstExtra) / NUM_MEAS);
-  const mW = [perM + firstExtra, totalW - 10 - perM - firstExtra];
-  const TY = 20, BY = 155, H = 278;
-
-  const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-  renderer.resize(totalW, H);
-  const ctx = renderer.getContext();
-  ctx.setFont('Arial', 10);
-
-  let xCursor = 10;
-  const trebles = [], basses = [], staveXW = [];
-  for(let m = 0; m < NUM_MEAS; m++){
-    const w  = mW[m];
-    const ts = new VF.Stave(xCursor, TY, w);
-    const bs = new VF.Stave(xCursor, BY, w);
-    if(m === 0){
-      ts.addClef('treble').addKeySignature(KEY.vexKey).addTimeSignature('4/4');
-      bs.addClef('bass')  .addKeySignature(KEY.vexKey).addTimeSignature('4/4');
-    }
-    ts.setContext(ctx).draw();
-    bs.setContext(ctx).draw();
-    trebles.push(ts); basses.push(bs);
-    staveXW.push({x: xCursor, w});
-    xCursor += w;
+/* one exercise as an SVG: show = 'blank' | 'work' | 'key' */
+function renderPrintExercise(it,show){
+  const VF=Vex.Flow,ex=it.ex,saveKey=KEY;
+  KEY=KEY_DEFS[ex.keyId];
+  const figured=ex.mode==='figured',beats=ex.beats,nMeas=Math.max(...beats.map(b=>b.measure))+1;
+  const W=1000,TY=10,BY=132,LAB=BY+134,H=figured?LAB+62:LAB+22;
+  const box=document.createElement('div');
+  const r=new VF.Renderer(box,VF.Renderer.Backends.SVG);r.resize(W,H);
+  const ctx=r.getContext();
+  const accW=20+KEY.accCount*12,firstExtra=70+accW,perM=Math.floor((W-24-firstExtra)/nMeas);
+  const mW=[];for(let m=0;m<nMeas;m++)mW.push(perM+(m===0?firstExtra:0));
+  let x=14;const tr=[],bs=[];
+  for(let m=0;m<nMeas;m++){
+    const t=new VF.Stave(x,TY,mW[m]),b=new VF.Stave(x,BY,mW[m]);
+    if(m===0){t.addClef('treble').addKeySignature(KEY.vexKey).addTimeSignature('4/4');b.addClef('bass').addKeySignature(KEY.vexKey).addTimeSignature('4/4');}
+    if(m===nMeas-1){t.setEndBarType(VF.Barline.type.END);b.setEndBarType(VF.Barline.type.END);}
+    t.setContext(ctx).draw();b.setContext(ctx).draw();tr.push(t);bs.push(b);x+=mW[m];
   }
-  new VF.StaveConnector(trebles[0],basses[0]).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
-  new VF.StaveConnector(trebles[0],basses[0]).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
-  for(let m = 0; m < NUM_MEAS; m++)
-    new VF.StaveConnector(trebles[m],basses[m]).setType(VF.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
+  new VF.StaveConnector(tr[0],bs[0]).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
+  new VF.StaveConnector(tr[0],bs[0]).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
+  for(let m=0;m<nMeas;m++)new VF.StaveConnector(tr[m],bs[m]).setType(m===nMeas-1?VF.StaveConnector.type.BOLD_DOUBLE_RIGHT:VF.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
 
-  function mkInvisibleRest(dur, clef){
-    const n = new VF.StaveNote({keys:[clef==='treble'?'b/4':'d/3'], duration:dur+'r', clef});
-    n.setStyle({fillStyle:'rgba(0,0,0,0)', strokeStyle:'rgba(0,0,0,0)'});
-    return n;
-  }
-
-  const beatX = new Array(BEATS.length).fill(0);
-
-  for(let m = 0; m < NUM_MEAS; m++){
-    const mb     = BEATS.filter(b => b.measure === m);
-    const fmtW   = Math.max(trebles[m].getNoteEndX() - trebles[m].getNoteStartX() - 20, 100);
-    const measAcc = {};
-    const sN=[], aN=[], tN=[], bN=[];
-
-    for(const b of mb){
-      const dur = b.isHalf ? 'h' : 'q';
-      const given = GIVEN_BEATS.includes(b.idx);
-      const mkP = (v, clef, stem) => {
-        if(given || (exerciseMode === 'figured' && v === 'b')){
-          const n = new VF.StaveNote({keys:[midiToVexKey(b[v],KEY)], duration:dur, stem_direction:stem, clef});
-          const acc = needsAccidentalInMeasure(b[v], KEY, measAcc);
-          if(acc) n.addModifier(new VF.Accidental(acc), 0);
-          n.setStyle({fillStyle:'#000',strokeStyle:'#000'});
-          n.setStemStyle({strokeStyle:'#000'});
-          return n;
-        }
-        return mkInvisibleRest(dur, clef);
-      };
-      sN.push(mkP('s','treble',VF.Stem.UP));
-      aN.push(mkP('a','treble',VF.Stem.DOWN));
-      tN.push(mkP('t','bass',VF.Stem.UP));
-      bN.push(mkP('b','bass',VF.Stem.DOWN));
-    }
-
-    function mkV(notes){
-      const v = new VF.Voice({num_beats:4,beat_value:4}).setMode(VF.Voice.Mode.SOFT);
-      v.addTickables(notes); return v;
-    }
-    const sv=mkV(sN),av=mkV(aN),tv=mkV(tN),bv=mkV(bN);
-    new VF.Formatter().joinVoices([sv,av]).format([sv,av],fmtW);
-    sv.draw(ctx,trebles[m]); av.draw(ctx,trebles[m]);
-    new VF.Formatter().joinVoices([tv,bv]).format([tv,bv],fmtW);
-    tv.draw(ctx,basses[m]); bv.draw(ctx,basses[m]);
-
-    mb.forEach((b,k)=>{
-      let x;
-      try{ x=(sN[k].getAbsoluteX()+bN[k].getAbsoluteX())/2+NOTEHEAD_HALF; }
-      catch(e){ x=staveXW[m].x+firstExtra+k*60; }
-      beatX[b.idx]=x;
-    });
+  // which notes appear
+  const noteOf=(b,v)=>{
+    if(show==='key'||b.idx===0)return b[v];
+    if(figured&&v==='b')return b.b;
+    if(show==='work'){const u=(it.notes[b.idx]||{})[v];return u!=null?u:null;}
+    return null;
+  };
+  const beatX=[];
+  for(let m=0;m<nMeas;m++){
+    const mb=beats.filter(b=>b.measure===m),acc={};
+    const mk=(b,v,clef,stem)=>{
+      const midi=noteOf(b,v),dur=b.isHalf?'h':'q';
+      if(midi==null){const n=new VF.StaveNote({keys:[clef==='treble'?'b/4':'d/3'],duration:dur+'r',clef});n.setStyle({fillStyle:'transparent',strokeStyle:'transparent'});return n;}   // keeps the beat's space
+      const n=new VF.StaveNote({keys:[midiToVexKey(midi,KEY)],duration:dur,stem_direction:stem,clef});
+      const a=needsAccidentalInMeasure(midi,KEY,acc);if(a)n.addModifier(new VF.Accidental(a),0);
+      return n;
+    };
+    const sN=[],aN=[],tN=[],bN=[];
+    mb.forEach(b=>{sN.push(mk(b,'s','treble',VF.Stem.UP));aN.push(mk(b,'a','treble',VF.Stem.DOWN));tN.push(mk(b,'t','bass',VF.Stem.UP));bN.push(mk(b,'b','bass',VF.Stem.DOWN));});
+    const V=ns=>{const v=new VF.Voice({num_beats:4,beat_value:4}).setMode(VF.Voice.Mode.SOFT);v.addTickables(ns);return v;};
+    const sv=V(sN),av=V(aN),tv=V(tN),bv=V(bN);
+    const fw=Math.max(tr[m].getNoteEndX()-tr[m].getNoteStartX()-24,100);
+    new VF.Formatter().joinVoices([sv,av]).joinVoices([tv,bv]).format([sv,av,tv,bv],fw);   // same x in both staves
+    sv.draw(ctx,tr[m]);av.draw(ctx,tr[m]);tv.draw(ctx,bs[m]);bv.draw(ctx,bs[m]);
+    mb.forEach((b,k)=>{beatX[b.idx]=bN[k].getAbsoluteX()+6;});
   }
 
-  return {totalW, mW, staveXW, firstExtra, beatX};
+  // text under the staff: numerals with stacked figures, or figures + numeral blanks
+  const svg=box.querySelector('svg');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.removeAttribute('width');svg.removeAttribute('height');
+  svg.style.width='100%';svg.style.height='auto';
+  const NS='http://www.w3.org/2000/svg',FONT="'Times New Roman',Times,serif";
+  const meas=(()=>{const c=document.createElement('canvas').getContext('2d');return(t,sz)=>{c.font=`bold ${sz}px ${FONT}`;return c.measureText(t).width;};})();
+  const text=(s,x,y,sz,anchor,bold=true)=>{const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);
+    t.setAttribute('font-family',FONT);t.setAttribute('font-size',sz);if(bold)t.setAttribute('font-weight','bold');t.setAttribute('text-anchor',anchor||'middle');t.textContent=s;svg.appendChild(t);};
+  const line=(x1,x2,y)=>{const l=document.createElementNS(NS,'line');Object.entries({x1,x2,y1:y,y2:y,stroke:'#000','stroke-width':1.2}).forEach(([k,v])=>l.setAttribute(k,v));svg.appendChild(l);};
+  const figsOf=f=>String(f||'').replace(/[°ø]/g,'').split('/').filter(Boolean);
+  // a numeral as printed: V⁶₅/V, vii°⁷/V, ii⁶ …
+  const numeral=(rn,fig,cx,y)=>{
+    let base=rn,tail='';const sl=rn.indexOf('/');if(sl>=0){base=rn.slice(0,sl);tail=rn.slice(sl);}
+    const q=/[°ø]/.exec(String(fig||''));base=base.replace(/o(?=7|$)/,'°').replace(/7$/,'');
+    if(q&&!/[°ø]/.test(base))base+=q[0];
+    const fs=figsOf(fig),big=22,small=14,wb=meas(base,big),wf=fs.length?Math.max(...fs.map(f=>meas(f,small))):0,wt=meas(tail,big);
+    const left=cx-(wb+wf+(fs.length?2:0)+wt)/2;
+    text(base,left,y,big,'start');
+    if(fs.length===1)text(fs[0],left+wb+1,y-9,small,'start');
+    else if(fs.length===2){text(fs[0],left+wb+1,y-11,small,'start');text(fs[1],left+wb+1,y+2,small,'start');}
+    if(tail)text(tail,left+wb+wf+3,y,big,'start');
+  };
+  beats.forEach((b,i)=>{
+    const cx=beatX[i],c=b.chord;
+    if(figured){
+      // the figures, stacked under the bass note, as given on the exam
+      const fs=figsOf(c.fig);fs.forEach((f,k)=>text(f,cx,LAB+k*15-(fs.length-1)*7,15,'middle'));
+      // the Roman numeral: a blank, the student's, or the answer
+      const ans=show==='key'?c.rn:show==='work'?(it.rn[i]||''):'';
+      if(ans)text(ans,cx,LAB+48,20,'middle');
+      if(show!=='key')line(cx-24,cx+24,LAB+54);
+    }else numeral(c.rn,c.fig,cx,LAB+10);
+  });
+  KEY=saveKey;
+  return svg;
 }
 window.addEventListener('load',()=>{if(HAS_SERVER)initClass();else generateExercise();});
 window.addEventListener('pagehide',()=>{if(typeof flushDraft==='function')flushDraft();});
