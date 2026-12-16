@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · excerpt library 2</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · score library</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -378,7 +378,7 @@ body.lti .no-lti{display:none!important}
         <div class="pill " id="pillBoard">
           <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk"></span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
           <div class="pop" hidden>
-            <div class="pgrid"><select id="stavesSel" aria-label="Staves"><option value="grand">Grand staff</option><option value="treble">Treble staff only</option><option value="bass">Bass staff only</option><option value="alto">Alto clef only</option><option value="tenor">Tenor clef only</option></select><select id="keySel" aria-label="Key signature"></select><select id="meterSel" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option></select>
+            <div class="pgrid"><select id="stavesSel" aria-label="Staves"><option value="grand">Grand staff</option><option value="treble">Treble staff only</option><option value="bass">Bass staff only</option><option value="alto">Alto clef only</option><option value="tenor">Tenor clef only</option></select><select id="keySel" aria-label="Key signature"></select><select id="meterSel" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>2/2</option><option>3/2</option><option>6/8</option><option>3/8</option><option>9/8</option><option>12/8</option><option>6/4</option></select>
               <span class="stepper" role="group" aria-label="Number of measures">
           <button type="button" id="measLess" aria-label="One measure fewer">−</button>
           <span><b id="measCount">4</b> measures</span>
@@ -522,7 +522,7 @@ body.lti .no-lti{display:none!important}
    BOARD DATA
    board = { v:2, key, staves, measures, meter, showMeter, numbers, vmode, lock, hideNotes, mine, heard,
              notes:{ t:{slot:chord}, b:{…}, S:{…}, A:{…}, T:{…}, B:{…} }, ink:[stroke], labels:[label] }
-   • staves: 'grand' | 'treble' | 'bass' | 'alto' | 'tenor'     measures: 1–8     meter: '4/4' | '3/4' | '2/4' | '6/8'
+   • staves: 'grand' | 'treble' | 'bass' | 'alto' | 'tenor'     measures: 1–8     meter: a key of METERS (4/4 3/4 2/4 2/2 3/2 6/8 3/8 9/8 12/8 6/4)
    • showMeter / numbers: show the time signature / the measure numbers
    • vmode: 'one' (a single line or chords per staff), 'two' (two voices per staff), 'four' (SATB)
    • lock: students may add to the teacher's work but not change it
@@ -542,8 +542,9 @@ body.lti .no-lti{display:none!important}
        g = locked (teacher's), m = written by the teacher on top of a student's answer
 ═══════════════════════════════════════════════════ */
 const W=1000,ACCENT='#2f5bff',INK='#11141b';
-const METERS={'4/4':48,'3/4':36,'2/4':24,'6/8':36};    // ticks in one measure
-const BEATS={'4/4':12,'3/4':12,'2/4':12,'6/8':18};     // ticks in one beat
+const METERS={'4/4':48,'3/4':36,'2/4':24,'2/2':48,'3/2':72,'6/8':36,'3/8':18,'9/8':54,'12/8':72,'6/4':72};    // ticks in one measure
+const BEATS={'4/4':12,'3/4':12,'2/4':12,'2/2':24,'3/2':24,'6/8':18,'3/8':18,'9/8':18,'12/8':18,'6/4':36};     // ticks in one beat
+const BEAM_UNIT=m=>m==='6/4'?12:m==='2/2'||m==='3/2'?12:BEATS[m];   // eighths are beamed by the quarter in 2/2, 3/2 and 6/4
 const NAT=[0,2,4,5,7,9,11],LET='cdefgab';
 const SHARP_ORDER=[3,0,4,1,5,2,6],FLAT_ORDER=[6,2,5,1,4,0,3];
 const KEYS=[['C','A',0],['G','E',1],['D','B',2],['A','F♯',3],['E','C♯',4],['B','G♯',5],['F#','D♯',6],['C#','A♯',7],
@@ -607,15 +608,15 @@ function geometry(board){
   const n=board.measures,bar=METERS[board.meter],beat=BEATS[board.meter],grand=board.staves==='grand';
   const rows=n>4?2:1,perRow=Math.ceil(n/rows),extra=78+13*Math.abs(keyOf(board).n),mw=(W-24-extra)/perRow;
   const rowH=grand?300:190;
-  return{n,bar,beat,grand,rows,perRow,extra,mw,rowH,sw:(mw-22)/bar,A:12+extra+32,H:rows*rowH+20,T0:[],B0:[]};   // each measure starts 32 units after its barline
+  return{n,bar,beat,beam:BEAM_UNIT(board.meter),grand,rows,perRow,extra,mw,rowH,sw:(mw-22)/bar,A:12+extra+32,H:rows*rowH+20,T0:[],B0:[]};   // each measure starts 32 units after its barline
 }
 function slotXY(g,slot){const m=Math.floor(slot/g.bar);return{row:Math.floor(m/g.perRow),x:g.A+(m%g.perRow)*g.mw+(slot%g.bar)*g.sw};}
 /* Rests that fill the empty time in a measure, like Sibelius: drawn in grey, never stored, so a note
    on the "and" of a beat shows the eighth rest before it. Only measures that already have something
    in that staff or voice get them. Rests break at the beat; a half rest only on beat 1 or 3 of a 4/4
-   measure; in 6/8 a full beat gets a dotted quarter rest. Gaps left by triplets are not filled. */
+   measure; in 6/8 (and 3/8, 9/8, 12/8) a full beat gets a dotted quarter rest, in 6/4 a dotted half. Gaps left by triplets are not filled. */
 function impliedRests(board,g){
-  const out={},six=board.meter==='6/8';
+  const out={},six=g.beat===18,dh=g.beat===36;
   LAYER_KEYS.forEach(lk=>{
     const L=board.notes[lk],fill=out[lk]={};
     for(let m=0;m<g.n;m++){
@@ -636,7 +637,8 @@ function impliedRests(board,g){
             else if(r%6===0&&q+6<=b){d=6;dur='e';}
             else if(r%3===0&&q+3<=b){d=3;dur='s';}
           }else{
-            if(g.bar>=48&&r%24===0&&q+24<=b){d=24;dur='h';}
+            if(dh&&r%36===0&&q+36<=b){d=36;dur='h';dot=true;}
+            else if(g.bar>=48&&(dh?r%12===0&&r%36+24<=36:r%24===0)&&q+24<=b){d=24;dur='h';}
             else if(r%12===0&&q+12<=b){d=12;dur='q';}
             else if(r%6===0&&q+6<=b){d=6;dur='e';}
             else if(r%3===0&&q+3<=b){d=3;dur='s';}
@@ -683,7 +685,7 @@ function drawNotation(host,board){
         const endRun=()=>{if(run.length>1)beams.push(new VF.Beam(run,!LAYERS[lk].stem));run=[];runEnd=-1;};
         const endTrip=()=>{if(trip.length)tuplets.push(new VF.Tuplet(trip,{num_notes:3,notes_occupied:2,ratioed:false,location:LAYERS[lk].stem===-1?-1:1}));trip=[];};
         for(let sl=0;sl<g.bar;sl++){
-          if(sl%g.beat===0){endRun();endTrip();}
+          if(sl%g.beam===0)endRun();if(sl%g.beat===0)endTrip();
           const slot=m*g.bar+sl,ch=sounding(board.notes[lk][slot])?board.notes[lk][slot]:auto[lk][slot];
           if(!ch||(!ch.rest&&(!ch.ps||!ch.ps.length)))continue;
           const ps=ch.rest?[]:ch.ps.slice().sort((a,b)=>a[0]-b[0]);
@@ -3268,7 +3270,7 @@ function parseMusicXML(text,Parser){
           if(!chord){lastStart=pos;pos+=dur;maxPos=Math.max(maxPos,pos);}
           const ticks=v=>v*12/div,o=ticks(start),dt=ticks(dur);
           const key=pid+'/'+(xTxt(el,'staff')||'1')+'/'+(xTxt(el,'voice')||'1');
-          const L=lines[key]||(lines[key]={name:names[pid]||('Part '+(pi+1)),pi,notes:[],ord:Object.keys(lines).length});
+          const L=lines[key]||(lines[key]={name:names[pid]||('Part '+(pi+1)),pi,sk:pid+'/'+(xTxt(el,'staff')||'1'),notes:[],ord:Object.keys(lines).length});
           const nt=xKid(el,'notations');
           if(nt&&xKid(nt,'fermata')&&!xKid(el,'rest'))ferm.push([mi,o+dt]);
           if(xKid(el,'rest'))return;
@@ -3292,7 +3294,7 @@ function parseMusicXML(text,Parser){
   L.forEach(l=>l.notes.forEach(n=>{n[3]=n[3].map(([d,a])=>[d,a===(sig[d%7]||0)?null:(ACC_OF[a]||null)]);}));
   measures.forEach((m,i)=>{m.pickup=i===0&&(m.implicit||m.len<mlen-0.01)&&m.len>0;delete m.implicit;});
   title=(title||'').replace(/\.(mxl|musicxml|xml)$/i,'');
-  return{title,fifths,mode,meter:beats+'/'+btype,mlen,measures,lines:L.map(l=>({name:l.name,notes:l.notes})),ferm,warn:[...warn]};
+  return{title,fifths,mode,meter:beats+'/'+btype,mlen,measures,lines:L.map(l=>({name:l.name,notes:l.notes,sk:l.sk})),ferm,warn:[...warn]};
 }
 
 /* phrases from the fermatas in the top line: [{a,aOff,b,bOff}] in measure indexes and ticks */
@@ -3314,8 +3316,8 @@ function phrasesOf(sc){
    show: 'all' | 'SB' (soprano and bass) | 'B' (bass) | 'S' (soprano), for four-voice music. */
 const PIECES=[[48,'w'],[36,'h',1],[24,'h'],[18,'q',1],[12,'q'],[9,'e',1],[6,'e'],[3,'s']];
 function scoreToBoard(sc,r,show){
-  const meter=sc.meter==='2/2'?'4/4':sc.meter;
-  if(!METERS[meter])throw new Error(`The board can't show ${sc.meter} time yet (it has 4/4, 3/4, 2/4 and 6/8).`);
+  const meter=sc.meter;
+  if(!METERS[meter])throw new Error(`The board can't show ${sc.meter} time yet.`);
   const ml=METERS[meter],K=KEYS.find(k=>k.n===sc.fifths)||KEYS[0],warn=new Set();
   const b=emptyBoard();Object.assign(b,{key:K.vex,meter,measures:r.b-r.a+1,staves:'grand',lock:true});
   const shift=m=>sc.measures[m]&&sc.measures[m].pickup?ml-sc.measures[m].len:0;
@@ -3349,12 +3351,14 @@ function scoreToBoard(sc,r,show){
     // one starts is cut short
     b.vmode='one';
     const mid=lines.length===1?null:(Math.max(...lines.map(x=>x.h))+Math.min(...lines.map(x=>x.h)))/2;
+    // one or two lines (a melody, or piano hands): each line keeps to its staff. A piano score (two staves, any number
+    // of voices) keeps each staff's notes on that staff. Other music in three or more parts (a song, a quartet): each
+    // note goes to the staff it belongs on, middle C and up in the treble
+    const sks=[...new Set(lines.map(x=>x.l.sk).filter(Boolean))],piano=lines.length>2&&sks.length===2&&lines.every(x=>x.l.sk);
+    const many=lines.length>2&&!piano;
     ['t','b'].forEach(lk=>{
       const ev={};
-      // one or two lines (a melody, or piano hands): each line keeps to its staff. Three or more (a song, a quartet):
-      // each note goes to the staff it belongs on, middle C and up in the treble
-      const many=lines.length>2;
-      lines.filter(x=>many||(mid==null?(lk==='t')===(x.h>=28):(lk==='t')===(x.h>=mid))).forEach(x=>x.l.notes.forEach(([m,o,dur,ps0,tie])=>{
+      lines.filter(x=>piano?(lk==='t')===(x.l.sk===sks[0]):many||(mid==null?(lk==='t')===(x.h>=28):(lk==='t')===(x.h>=mid))).forEach(x=>x.l.notes.forEach(([m,o,dur,ps0,tie])=>{
         const ps=many?ps0.filter(p=>(lk==='t')===(p[0]>=28)):ps0;
         if(!ps.length||!keep(m,o))return;const s=(m-r.a)*ml+o+shift(m),e=ev[s]||(ev[s]={dur:Infinity,ps:[],tie:false});
         e.dur=Math.min(e.dur,dur);ps.forEach(p=>{if(!e.ps.some(q=>q[0]===p[0]))e.ps.push([p[0],p[1]||null]);});if(tie)e.tie=true;}));
@@ -3362,7 +3366,7 @@ function scoreToBoard(sc,r,show){
       ks.forEach((s,i)=>{const e=ev[s];let len=e.dur;const nx=ks[i+1];if(nx!=null&&s+len>nx){len=nx-s;warn.add('Notes held under moving notes were shortened.');}
         len=Math.min(len,ml-(s%ml));put(lk,s,len,e.ps,e.tie);});
     });
-    if(lines.length>2)warn.add('The parts were combined onto the two staves.');
+    if(many)warn.add('The parts were combined onto the two staves.');
   }
   return{board:b,warn:[...warn],fourV};
 }
@@ -3392,6 +3396,22 @@ async function loadExcerpts(){
   if(!r.ok)throw new Error('The excerpt library (excerpts.json) is not next to this page yet. Upload it to the same place as index.html.');
   EXCERPTS=await r.json();return EXCERPTS;
 }
+/* the score library (scores/index.json and one file per collection in the scores folder): complete pieces in a compact
+   form of the imported-score format. Pitches are d*8 + accidental (0 none, 1 ♯, 2 ♭, 3 ♮, 4 𝄪, 5 𝄫). */
+let SCORE_IDX=null;const SCORE_FILES={};
+async function fetchJSON(u,what){
+  let r=await fetch(u,{cache:'force-cache'});if(!r.ok)r=await fetch(u,{cache:'reload'});
+  if(!r.ok)throw new Error(`The ${what} (${u}) is not on the site yet. Upload the scores folder to the same place as index.html.`);
+  return r.json();
+}
+async function loadScoreIndex(){if(!SCORE_IDX)SCORE_IDX=await fetchJSON('scores/index.json','score list');return SCORE_IDX;}
+async function loadLibScore(x){
+  if(!SCORE_FILES[x.file])SCORE_FILES[x.file]=fetchJSON('scores/'+x.file,'score collection');
+  const all=await SCORE_FILES[x.file],c=all[x.id];if(!c)throw new Error('That score is missing from its file.');
+  const AC=[null,'#','b','n','##','bb'],ml=METERS[c.mt]||48;
+  return{title:x.t,fifths:c.k,mode:c.mo,meter:c.mt,mlen:ml,measures:c.ms.map(m=>({num:m[0],len:m[1],pickup:!!m[2]})),
+    lines:c.L.map(([name,ns,sk])=>({name,sk,notes:ns.map(n=>[n[0],n[1],n[2],n[3].map(v=>[v>>3,AC[v&7]]),n[4]?1:0])})),ferm:c.f||[],warn:c.w||[],lib:x};
+}
 const exKey=e=>{const t=e.key.replace('-','♭').replace('#','♯');return t[0].toUpperCase()+t.slice(1)+(e.mode==='minor'?' minor':' major');};
 const KEY_NAME=(f,mo)=>{const k=KEYS.find(x=>x.n===f)||KEYS[0];const[maj,min]=k.label.split(' / ');return mo==='minor'?min:maj;};
 
@@ -3403,7 +3423,32 @@ function openImport(){
   const detail=document.createElement('div');body.appendChild(detail);
   const tab=(label,fn)=>{const t=document.createElement('button');t.type='button';t.className='chip';t.textContent=label;
     t.addEventListener('click',()=>{[...tabs.children].forEach(x=>{x.style.background='';x.style.color='';});t.style.background='var(--ink)';t.style.color='#fff';pane.innerHTML='';detail.innerHTML='';fn();});tabs.appendChild(t);return t;};
-  const first=tab('Excerpts by topic',topicTab);tab('Bach chorales',chorTab);tab('My own file',fileTab);first.click();
+  const first=tab('Excerpts by topic',topicTab);tab('Bach chorales',chorTab);tab('Score library',libTab);tab('My own file',fileTab);first.click();
+  async function libTab(){
+    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    const q=document.createElement('input');q.type='search';q.placeholder='Title, opus, K. number…';q.style.cssText='flex:1;min-width:200px';
+    const coll=document.createElement('select');coll.add(new Option('All composers',''));
+    bar.append(q,coll);
+    const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px';
+    const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
+    cr.textContent='Scores: Craig Sapp’s digital editions (Humdrum kern), CC BY-NC-SA 4.0.';
+    pane.append(bar,list,cr);list.textContent='Loading the score list…';
+    let idx;try{idx=await loadScoreIndex();}catch(e){list.textContent=e.message;return;}
+    [...new Set(idx.map(x=>x.coll))].forEach(c=>coll.add(new Option(c,c)));
+    const draw=()=>{
+      const s=q.value.trim().toLowerCase().replace(/[.,]/g,'');list.innerHTML='';
+      const hits=idx.filter(x=>(!coll.value||x.coll===coll.value)&&(!s||(x.c+' '+x.t+' '+x.coll).toLowerCase().replace(/[.,]/g,'').includes(s)));
+      if(!hits.length){list.textContent='Nothing matches that.';return;}
+      hits.slice(0,200).forEach(x=>{const row=document.createElement('button');row.type='button';row.className='improw';
+        row.innerHTML='<b></b><span></span>';row.firstChild.textContent=x.t;
+        row.lastChild.textContent=`${x.c} · ${KEY_NAME(x.k,x.mo)} · ${x.mt} · ${x.n} mm.`+(METERS[x.mt]?'':' · this meter can’t go on the board');
+        row.addEventListener('click',async()=>{[...list.children].forEach(y=>y.classList.remove('on'));row.classList.add('on');
+          detail.textContent='Opening the score…';
+          try{showDetail(await loadLibScore(x));}catch(e){detail.textContent=e.message;}});
+        list.appendChild(row);});
+    };
+    q.addEventListener('input',draw);coll.addEventListener('change',draw);draw();q.focus();
+  }
   async function topicTab(){
     const TOPICS=['Authentic cadence','Half cadence','Plagal cadence','Deceptive motion','Cadential 6/4','Passing & pedal 6/4',
       'Predominant to dominant','Seventh-chord inversions','Leading-tone chords','Secondary dominants & leading-tone chords',
@@ -3516,7 +3561,7 @@ function openImport(){
     const info=document.createElement('div');info.className='status';
     info.textContent=`${KEY_NAME(sc.fifths,sc.mode)} · ${sc.meter} · ${sc.measures.length} measures`+(sc.measures[0]&&sc.measures[0].pickup?' (starts with a pickup)':'');
     detail.append(h,info);
-    const meter=sc.meter==='2/2'?'4/4':sc.meter;
+    const meter=sc.meter;
     if(!METERS[meter]){const w=document.createElement('p');w.textContent=`The board can't show ${sc.meter} time yet, so this one can't be imported.`;detail.appendChild(w);return;}
     const N=sc.measures.length,rng={a:0,aOff:0,b:Math.min(N-1,3),bOff:Infinity};
     const f=document.createElement('div');f.className='rubform impform';
@@ -3561,7 +3606,7 @@ function openImport(){
       let res;try{res=scoreToBoard(sc,rng,showSel.value);}catch(e){flash(e.message,true);return;}
       if(A.viewing)backToMine();snapshot();setBoard(res.board,true);
       const mm=`mm. ${sc.measures[rng.a].num}–${sc.measures[rng.b].num}`;
-      const src=sc.src?`Bach, “${sc.title}” (BWV ${sc.src.bwv}${sc.src.r?', Riemenschneider '+sc.src.r:''}), ${mm}. `:`${sc.title}, ${mm}. `;
+      const src=sc.src?`Bach, “${sc.title}” (BWV ${sc.src.bwv}${sc.src.r?', Riemenschneider '+sc.src.r:''}), ${mm}. `:sc.lib?`${sc.lib.c}, ${sc.title}, ${mm}. `:`${sc.title}, ${mm}. `;
       const task=!res.fourV?'':{all:'Write a Roman numeral under each chord.',SB:'Add the alto and tenor.',B:'Write the soprano, alto and tenor above the bass.',S:'Harmonize the melody in four parts.'}[showSel.value];
       $('promptIn').value=(src+task).slice(0,300);
       if(res.fourV&&showSel.value==='all'&&rnChk.checked&&A.lti&&QS.set){const q=QS.set.qs[QS.cur];q.rubric=normRubric(Object.assign({},q.rubric,{labels:true}));}
