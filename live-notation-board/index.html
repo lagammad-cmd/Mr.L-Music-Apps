@@ -130,6 +130,34 @@ button.chip.code:hover{border-color:var(--ink)}
 .tool.sm{width:32px;font-size:.9rem;font-weight:800}
 .tool.lbl{font-family:'Times New Roman',Georgia,serif;font-size:1.15rem;font-weight:700;display:block;line-height:44px;text-align:center}
 .tool.lbl sup{font-size:.6em;margin-left:1px}
+/* settings pills: each shows its setting and opens a small menu */
+#settingsRow{gap:6px}
+.pill{position:relative}
+.pillbtn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:.82rem;font-weight:600;color:var(--ink2);background:var(--surf);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.pillbtn:hover{border-color:var(--ink3);color:var(--ink)}
+.pillbtn[aria-expanded="true"]{border-color:var(--ink);color:var(--ink)}
+.pillbtn .pk{color:var(--ink3)}
+.pillbtn .pk:empty{display:none}
+.pillbtn .pv{color:var(--ink)}
+.pcar{color:var(--ink3);flex:none}
+#pillMode .pillbtn{background:var(--ink);border-color:var(--ink);color:#fff}
+#pillMode .pillbtn .pk,#pillMode .pcar{color:rgba(255,255,255,.7)}#pillMode .pillbtn .pv{color:#fff}
+.psep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.pop{position:absolute;left:0;top:calc(100% + 8px);z-index:60;min-width:290px;background:var(--surf);border-radius:14px;box-shadow:var(--shadow-dock),0 0 0 1px var(--line);padding:12px;display:flex;flex-direction:column;gap:10px}
+.pop[hidden]{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:360px}
+.pgrid select{max-width:none;width:100%}
+.prow{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+.pcol{display:flex;flex-direction:column;gap:10px;padding:4px}
+.plbl{font-size:.68rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin:2px 4px 0}
+.pnote{font-size:.76rem;color:var(--ink3);margin:0 4px}
+.prad{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;cursor:pointer;min-width:280px}
+.prad:hover{background:var(--bg)}
+.prad:has(input:checked){background:var(--accent-lt)}
+.prad input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0;flex:none}
+.prad b{display:block;font-size:.86rem}
+.prad small{display:block;font-size:.76rem;color:var(--ink2);margin-top:2px;font-weight:500}
+.chk.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #optRows{display:contents}
 #optRows.shut{display:none}
 .rowbar .btn{padding:7px 14px}
@@ -218,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 14 · suspensions</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · settings pills</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -335,33 +363,70 @@ body.lti .no-lti{display:none!important}
       <button type="button" class="btn btn-go" id="btnSend">Send to class</button>
     </div>
     <div id="optRows">
-      <div class="rowbar opts" id="layoutRow">
-        <span class="olbl">Board</span>
-        <select id="stavesSel" aria-label="Staves"><option value="grand">Grand staff</option><option value="treble">Treble staff only</option><option value="bass">Bass staff only</option><option value="alto">Alto clef only</option><option value="tenor">Tenor clef only</option></select>
-        <select id="keySel" aria-label="Key signature"></select>
-        <select id="meterSel" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option></select>
-        <span class="stepper" role="group" aria-label="Number of measures">
+      <div class="rowbar opts" id="settingsRow">
+        <div class="pill lti-only" id="pillMode">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">Mode</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <p class="plbl">Sets the student settings for you</p>
+            <label class="prad"><input type="radio" name="pmode" value="homework"><span><b>Homework</b><small>Flags on returned work, revisions allowed</small></span></label>
+            <label class="prad"><input type="radio" name="pmode" value="practice"><span><b>Practice</b><small>Flags while they work, revisions allowed</small></span></label>
+            <label class="prad"><input type="radio" name="pmode" value="test"><span><b>Quiz / test</b><small>No flags, no revisions, students can’t save</small></span></label>
+            <p class="pnote">Change any one setting and Mode shows “Custom”.</p>
+          </div>
+        </div>
+        <span class="psep lti-only" aria-hidden="true"></span>
+        <div class="pill " id="pillBoard">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk"></span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <div class="pgrid"><select id="stavesSel" aria-label="Staves"><option value="grand">Grand staff</option><option value="treble">Treble staff only</option><option value="bass">Bass staff only</option><option value="alto">Alto clef only</option><option value="tenor">Tenor clef only</option></select><select id="keySel" aria-label="Key signature"></select><select id="meterSel" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option></select>
+              <span class="stepper" role="group" aria-label="Number of measures">
           <button type="button" id="measLess" aria-label="One measure fewer">−</button>
           <span><b id="measCount">4</b> measures</span>
           <button type="button" id="measMore" aria-label="One measure more">+</button>
-        </span>
-        <button type="button" class="ghost" id="btnInsMeas" title="Add an empty measure before the measure with the selected note or marker">Insert measure</button>
-        <button type="button" class="ghost" id="btnDelMeas" title="Delete the measure with the selected note or marker">Delete measure</button>
-        <label class="chk"><input type="checkbox" id="meterChk" checked> Time signature</label>
-        <label class="chk"><input type="checkbox" id="numbersChk" checked> Measure numbers</label>
-        <label class="chk" title="Students can add to what you wrote but cannot change or erase it"><input type="checkbox" id="lockChk"> Lock my notes</label>
-        <label class="chk" title="Dictation: students hear your notes but do not see them"><input type="checkbox" id="hideChk"> Dictation (hide my notes)</label>
-      </div>
-      <div class="rowbar opts" id="classRow">
-        <span class="olbl">Class</span>
+        </span></div>
+            <div class="prow"><button type="button" class="ghost" id="btnInsMeas" title="Add an empty measure before the measure with the selected note or marker">Insert measure</button><button type="button" class="ghost" id="btnDelMeas" title="Delete the measure with the selected note or marker">Delete measure</button></div>
+            <div class="prow"><label class="chk"><input type="checkbox" id="meterChk" checked> Time signature</label><label class="chk"><input type="checkbox" id="numbersChk" checked> Measure numbers</label></div>
+          </div>
+        </div>
+        <div class="pill " id="pillNotes">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">My notes</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <label class="prad"><input type="radio" name="pnotes" value="edit"><span><b>Editable</b><small>Students see your notes and can change them</small></span></label>
+            <label class="prad"><input type="radio" name="pnotes" value="lock"><span><b>Locked</b><small>Students add to your notes but can’t change them</small></span></label>
+            <label class="prad"><input type="radio" name="pnotes" value="dict"><span><b>Dictation</b><small>Students hear your notes but don’t see them</small></span></label>
+            <label class="chk sr" title="Students can add to what you wrote but cannot change or erase it"><input type="checkbox" id="lockChk"> Lock my notes</label>
+            <label class="chk sr" title="Dictation: students hear your notes but do not see them"><input type="checkbox" id="hideChk"> Dictation (hide my notes)</label>
+          </div>
+        </div>
+        <div class="pill lti-only" id="pillFlags">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">Flags</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <label class="prad"><input type="radio" name="pflags" value="off"><span><b>Off</b><small>Students never see the part-writing flags</small></span></label>
+            <label class="prad"><input type="radio" name="pflags" value="work"><span><b>While they work</b><small>Practice: flags appear as they write</small></span></label>
+            <label class="prad"><input type="radio" name="pflags" value="ret"><span><b>On returned work</b><small>After you grade it or send it back</small></span></label>
+            <label class="chk sr lti-only" title="When you send work back or grade it, students see the part-writing flags on their own work and can tap each one to see the notes"><input type="checkbox" id="showFlagsChk"> Students see flags on returned work</label>
+            <label class="chk sr lti-only" title="Practice: students see the flags live while they write, and can tap them"><input type="checkbox" id="practiceChk"> Practice mode: flags while they work</label>
+          </div>
+        </div>
+        <div class="pill lti-only" id="pillRev">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">Revisions</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <label class="prad"><input type="radio" name="prev" value="on"><span><b>On</b><small>Students can fix returned work and submit again</small></span></label>
+            <label class="prad"><input type="radio" name="prev" value="off"><span><b>Off</b><small>Returned work is final</small></span></label>
+            <label class="chk sr lti-only" title="After you send work back or grade it, students may fix it and submit again"><input type="checkbox" id="revChk" checked> Allow revisions</label>
+          </div>
+        </div>
+        <div class="pill " id="pillExtras">
+          <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">Extras</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          <div class="pop" hidden>
+            <div class="pcol"><label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
+            <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label></div>
+          </div>
+        </div>
+        <span class="spacer"></span>
         <select id="timerSel" class="no-lti" aria-label="Timer length"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
         <button type="button" class="btn no-lti" id="btnTimer">Start timer</button>
         <button type="button" class="btn" id="btnFreeze" aria-pressed="false">Freeze answers</button>
-        <label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
-        <label class="chk lti-only" title="When you send work back or grade it, students see the part-writing flags on their own work and can tap each one to see the notes"><input type="checkbox" id="showFlagsChk"> Students see flags on returned work</label>
-        <label class="chk lti-only" title="Practice: students see the flags live while they write, and can tap them"><input type="checkbox" id="practiceChk"> Practice mode: flags while they work</label>
-        <label class="chk lti-only" title="After you send work back or grade it, students may fix it and submit again"><input type="checkbox" id="revChk" checked> Allow revisions</label>
-        <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
       </div>
     </div>
     <div class="rowbar hide" id="studentRow">
@@ -1236,7 +1301,7 @@ function redraw(){
   B.g=drawNotation(B.nHost,B.board);B.inkSvg.setAttribute('viewBox',`0 0 ${W} ${B.g.H}`);drawInk(B.inkSvg,B.board);
   $('keySel').value=B.board.key;$('stavesSel').value=B.board.staves;$('meterSel').value=B.board.meter;$('measCount').textContent=B.board.measures;
   $('numbersChk').checked=B.board.numbers!==false;$('meterChk').checked=B.board.showMeter!==false;$('lockChk').checked=!!B.board.lock;$('hideChk').checked=!!B.board.hideNotes;
-  paintSel();paintCaret();paintDock();showIssues();
+  paintSel();paintCaret();paintDock();showIssues();updatePills();
 }
 function setBoard(b,keepHistory){closeEditor();dropInk();B.board=b;setSel([]);B.labSel=null;B.labDrag=null;B.cursor=0;if(!keepHistory)B.history=[];redraw();}
 function snapshot(){B.history.push(JSON.stringify(B.board));if(B.history.length>60)B.history.shift();}
@@ -2675,6 +2740,7 @@ function setRead(readOnly,markOnly){B.readOnly=!!readOnly;B.markOnly=!!markOnly;
 
 /* ── class switches: saving, freezing, timer, showing an answer to everyone ── */
 function syncFlags(){
+  setTimeout(updatePills,0);
   const f=A.flags,t=A.role==='teacher';
   show('saveBar',t||(A.role==='student'&&f.save));
   if(t){
@@ -3622,6 +3688,55 @@ $('btnNewQ').addEventListener('click',askNewQuestion);
 $('btnAutoV').addEventListener('click',()=>{AUTOV.on=!AUTOV.on;try{localStorage.setItem('lnb_autovoice',AUTOV.on?'on':'off');}catch(e){}
   paintDock();flash(AUTOV.on?'Auto voice is on. Writing by hand, stems up go to soprano or tenor and stems down to alto or bass. Tapped and typed notes still use the S A T B buttons.':'Auto voice is off. Handwritten notes go to the voice you pick.');});
 $('promptIn').addEventListener('input',()=>{$('sendStatus').textContent='Changes not sent';autosave();});
+/* ── settings pills: each shows its current setting and opens a small menu ── */
+const MODES=[
+  {id:'homework',name:'Homework',f:{showFlags:true,practice:false,revisions:true}},
+  {id:'practice',name:'Practice',f:{showFlags:true,practice:true,revisions:true}},
+  {id:'test',name:'Quiz / test',f:{showFlags:false,practice:false,revisions:false,save:false}}];
+function updatePills(){
+  if(!$('settingsRow')||!B.board)return;
+  const b=B.board,f=A.flags||{};
+  const pv=(id,t)=>{const e=document.querySelector(`#${id} .pv`);if(e)e.textContent=t;};
+  const setR=(name,v)=>document.querySelectorAll(`input[name=${name}]`).forEach(r=>{r.checked=r.value===v;});
+  const st={grand:'Grand staff',treble:'Treble',bass:'Bass',alto:'Alto clef',tenor:'Tenor clef'}[b.staves]||'';
+  const k=(KEYS.find(x=>x.vex===b.key)||{}).label||'';
+  pv('pillBoard',`${st} · ${k.replace(/ major/,'').replace(/ minor/,'m')} · ${b.meter} · ${b.measures} mm`);
+  const notes=b.hideNotes?'dict':b.lock?'lock':'edit';setR('pnotes',notes);
+  pv('pillNotes',{edit:'Editable',lock:'Locked',dict:'Dictation'}[notes]);
+  const fl=f.practice?'work':f.showFlags?'ret':'off';setR('pflags',fl);
+  pv('pillFlags',{off:'Off',work:'While they work',ret:'On returned work'}[fl]);
+  const rv=f.revisions!==false?'on':'off';setR('prev',rv);pv('pillRev',rv==='on'?'On':'Off');
+  pv('pillExtras',[f.save?'Saving on':'',$('apChk').checked?'Check on':''].filter(Boolean).join(' · ')||'Off');
+  const m=MODES.find(x=>Object.keys(x.f).every(key=>(key==='revisions'?f.revisions!==false:!!f[key])===x.f[key]));
+  setR('pmode',m?m.id:'');pv('pillMode',m?m.name:'Custom');
+}
+function closePills(except){
+  document.querySelectorAll('#settingsRow .pill').forEach(p=>{if(p===except)return;
+    p.querySelector('.pop').hidden=true;p.querySelector('.pillbtn').setAttribute('aria-expanded','false');});
+}
+document.querySelectorAll('#settingsRow .pill').forEach(p=>{
+  const btn=p.querySelector('.pillbtn'),pop=p.querySelector('.pop');
+  btn.addEventListener('click',()=>{const open=pop.hidden;closePills(p);pop.hidden=!open;btn.setAttribute('aria-expanded',String(open));
+    if(open){pop.style.left='0';const r=pop.getBoundingClientRect();if(r.right>innerWidth-8)pop.style.left=(innerWidth-8-r.right)+'px';}});
+});
+document.addEventListener('click',e=>{if(!e.target.closest('#settingsRow .pill'))closePills();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePills();});
+const tick=(id,v)=>{const c=$(id);if(c.checked!==v){c.checked=v;c.dispatchEvent(new Event('change'));}};
+document.querySelectorAll('input[name=pnotes]').forEach(r=>r.addEventListener('change',()=>{
+  if(r.value==='dict'){tick('lockChk',false);tick('hideChk',true);}
+  else{tick('hideChk',false);tick('lockChk',r.value==='lock');}
+  updatePills();
+}));
+document.querySelectorAll('input[name=pflags]').forEach(r=>r.addEventListener('change',()=>{
+  const v=r.value;
+  pushFlags({practice:v==='work',showFlags:v!=='off'}).then(()=>flash(v==='work'?'Practice: students see the flags while they work.':v==='ret'?'Students see the flags once you grade work or send it back.':'Students won’t see part-writing flags.'));
+}));
+document.querySelectorAll('input[name=prev]').forEach(r=>r.addEventListener('change',()=>{tick('revChk',r.value==='on');}));
+document.querySelectorAll('input[name=pmode]').forEach(r=>r.addEventListener('change',()=>{
+  const m=MODES.find(x=>x.id===r.value);if(!m)return;
+  pushFlags(m.f).then(()=>flash(`Mode: ${m.name}. `+{homework:'Flags on returned work, revisions allowed.',practice:'Flags while they work, revisions allowed.',test:'No flags, no revisions, no saving.'}[m.id]));
+}));
+$('settingsRow').addEventListener('change',()=>setTimeout(updatePills,0));
 $('btnOptions').addEventListener('click',()=>{const open=$('optRows').classList.toggle('shut');$('btnOptions').setAttribute('aria-expanded',!open);});
 $('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
 $('allowSaveChk').addEventListener('change',e=>pushFlags({save:e.target.checked}));
