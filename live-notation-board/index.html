@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · excerpt library</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · excerpt library 2</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -3371,7 +3371,8 @@ function scoreToBoard(sc,r,show){
 let CHORALES=null;
 async function loadChorales(){
   if(CHORALES)return CHORALES;
-  const r=await fetch('chorales.json',{cache:'force-cache'});
+  let r=await fetch('chorales.json',{cache:'force-cache'});
+  if(!r.ok)r=await fetch('chorales.json',{cache:'reload'});   // a 'not found' from before the upload can be cached: ask again
   if(!r.ok)throw new Error('The chorale library (chorales.json) is not next to this page yet. Upload it to the same place as index.html.');
   CHORALES=await r.json();return CHORALES;
 }
@@ -3386,7 +3387,8 @@ function choraleScore(c){
 let EXCERPTS=null;
 async function loadExcerpts(){
   if(EXCERPTS)return EXCERPTS;
-  const r=await fetch('excerpts.json',{cache:'force-cache'});
+  let r=await fetch('excerpts.json',{cache:'force-cache'});
+  if(!r.ok)r=await fetch('excerpts.json',{cache:'reload'});   // a 'not found' from before the upload can be cached: ask again
   if(!r.ok)throw new Error('The excerpt library (excerpts.json) is not next to this page yet. Upload it to the same place as index.html.');
   EXCERPTS=await r.json();return EXCERPTS;
 }
