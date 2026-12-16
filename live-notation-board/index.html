@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · settings pills</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · excerpt library</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -3351,14 +3351,18 @@ function scoreToBoard(sc,r,show){
     const mid=lines.length===1?null:(Math.max(...lines.map(x=>x.h))+Math.min(...lines.map(x=>x.h)))/2;
     ['t','b'].forEach(lk=>{
       const ev={};
-      lines.filter(x=>mid==null?(lk==='t')===(x.h>=28):(lk==='t')===(x.h>=mid)).forEach(x=>x.l.notes.forEach(([m,o,dur,ps,tie])=>{
-        if(!keep(m,o))return;const s=(m-r.a)*ml+o+shift(m),e=ev[s]||(ev[s]={dur:Infinity,ps:[],tie:false});
+      // one or two lines (a melody, or piano hands): each line keeps to its staff. Three or more (a song, a quartet):
+      // each note goes to the staff it belongs on, middle C and up in the treble
+      const many=lines.length>2;
+      lines.filter(x=>many||(mid==null?(lk==='t')===(x.h>=28):(lk==='t')===(x.h>=mid))).forEach(x=>x.l.notes.forEach(([m,o,dur,ps0,tie])=>{
+        const ps=many?ps0.filter(p=>(lk==='t')===(p[0]>=28)):ps0;
+        if(!ps.length||!keep(m,o))return;const s=(m-r.a)*ml+o+shift(m),e=ev[s]||(ev[s]={dur:Infinity,ps:[],tie:false});
         e.dur=Math.min(e.dur,dur);ps.forEach(p=>{if(!e.ps.some(q=>q[0]===p[0]))e.ps.push([p[0],p[1]||null]);});if(tie)e.tie=true;}));
       const ks=Object.keys(ev).map(Number).sort((x,y)=>x-y);
       ks.forEach((s,i)=>{const e=ev[s];let len=e.dur;const nx=ks[i+1];if(nx!=null&&s+len>nx){len=nx-s;warn.add('Notes held under moving notes were shortened.');}
         len=Math.min(len,ml-(s%ml));put(lk,s,len,e.ps,e.tie);});
     });
-    if(lines.length>2)warn.add('More than two lines were combined onto the two staves.');
+    if(lines.length>2)warn.add('The parts were combined onto the two staves.');
   }
   return{board:b,warn:[...warn],fourV};
 }
@@ -3377,17 +3381,102 @@ function choraleScore(c){
     lines:['Soprano','Alto','Tenor','Bass'].map((name,i)=>({name,notes:c.v[i].map(n=>[n[0],n[1],n[2],[[n[3],n[4]||null]],n[5]])})),
     ferm:c.f,warn:[],src:c};
 }
+/* the excerpt library (excerpts.json, next to this page): short passages with an expert Roman numeral analysis,
+   tagged by topic. From the When in Rome corpus (Gotham et al.); every numeral was checked against the notes by this board. */
+let EXCERPTS=null;
+async function loadExcerpts(){
+  if(EXCERPTS)return EXCERPTS;
+  const r=await fetch('excerpts.json',{cache:'force-cache'});
+  if(!r.ok)throw new Error('The excerpt library (excerpts.json) is not next to this page yet. Upload it to the same place as index.html.');
+  EXCERPTS=await r.json();return EXCERPTS;
+}
+const exKey=e=>{const t=e.key.replace('-','♭').replace('#','♯');return t[0].toUpperCase()+t.slice(1)+(e.mode==='minor'?' minor':' major');};
 const KEY_NAME=(f,mo)=>{const k=KEYS.find(x=>x.n===f)||KEYS[0];const[maj,min]=k.label.split(' / ');return mo==='minor'?min:maj;};
 
 function openImport(){
   const body=openModal('Import a score');
-  const p=document.createElement('p');p.textContent='Put a Bach chorale, or music from your own notation program, on the board. Up to 8 measures at a time. Imported notes are locked, so students write around them.';body.appendChild(p);
+  const p=document.createElement('p');p.textContent='Put an excerpt, a Bach chorale, or music from your own notation program on the board. Up to 8 measures at a time. Imported notes are locked, so students write around them.';body.appendChild(p);
   const tabs=document.createElement('div');tabs.style.cssText='display:flex;gap:8px;margin:12px 0';body.appendChild(tabs);
   const pane=document.createElement('div');body.appendChild(pane);
   const detail=document.createElement('div');body.appendChild(detail);
   const tab=(label,fn)=>{const t=document.createElement('button');t.type='button';t.className='chip';t.textContent=label;
     t.addEventListener('click',()=>{[...tabs.children].forEach(x=>{x.style.background='';x.style.color='';});t.style.background='var(--ink)';t.style.color='#fff';pane.innerHTML='';detail.innerHTML='';fn();});tabs.appendChild(t);return t;};
-  const first=tab('Bach chorales',chorTab);tab('My own file',fileTab);first.click();
+  const first=tab('Excerpts by topic',topicTab);tab('Bach chorales',chorTab);tab('My own file',fileTab);first.click();
+  async function topicTab(){
+    const TOPICS=['Authentic cadence','Half cadence','Plagal cadence','Deceptive motion','Cadential 6/4','Passing & pedal 6/4',
+      'Predominant to dominant','Seventh-chord inversions','Leading-tone chords','Secondary dominants & leading-tone chords',
+      'Descending-fifths sequence','Borrowed chords (mixture)','Neapolitan','Augmented sixths'];
+    const SHORT={'Secondary dominants & leading-tone chords':'Secondary dominants','Borrowed chords (mixture)':'Mixture','Descending-fifths sequence':'Fifths sequence'};
+    const st={topic:'',coll:'',mode:'',q:''};
+    const chips=document.createElement('div');chips.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
+    const q=document.createElement('input');q.type='search';q.placeholder='Composer, title or numeral (e.g. N6, Ger65, V7/V)';q.style.cssText='flex:1;min-width:200px';
+    const coll=document.createElement('select'),mode=document.createElement('select');
+    [['','All music'],['Bach chorales','Bach chorales'],['Piano sonatas','Piano sonatas'],['String quartets','String quartets'],['Art songs','Art songs'],['Textbook examples','Textbook examples'],['Other','Other']].forEach(([v,t])=>coll.add(new Option(t,v)));
+    [['','Major or minor'],['major','Major'],['minor','Minor']].forEach(([v,t])=>mode.add(new Option(t,v)));
+    bar.append(q,coll,mode);
+    const count=document.createElement('div');count.className='status';count.style.margin='8px 0 4px';
+    const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px';
+    pane.append(chips,bar,count,list);list.textContent='Loading the excerpts…';
+    let all;try{all=await loadExcerpts();}catch(e){list.textContent=e.message;return;}
+    const chip=(label,val)=>{const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=label;
+      c.addEventListener('click',()=>{st.topic=st.topic===val?'':val;draw();});c.dataset.v=val;chips.appendChild(c);};
+    TOPICS.forEach(t=>{if(all.some(e=>e.tags.includes(t)))chip(SHORT[t]||t,t);});
+    const MAIN=['Bach chorales','Piano sonatas','String quartets','Art songs','Textbook examples'];
+    const norm=s=>String(s).toLowerCase().replace(/[°º]/g,'o').replace(/ø/g,'%').replace(/\s+/g,'');
+    const draw=()=>{
+      [...chips.children].forEach(c=>{const on=c.dataset.v===st.topic;c.style.background=on?'var(--ink)':'';c.style.color=on?'#fff':'';});
+      const s=q.value.trim().toLowerCase(),sn=norm(s);list.innerHTML='';
+      const hits=all.filter(e=>(!st.topic||e.tags.includes(st.topic))&&(!coll.value||(coll.value==='Other'?!MAIN.includes(e.coll):e.coll===coll.value))
+        &&(!mode.value||e.mode===mode.value)
+        &&(!s||(e.comp+' '+e.title+' '+e.coll).toLowerCase().includes(s)||e.lab.some(l=>norm(l[1])===sn)));
+      count.textContent=hits.length?`${hits.length} excerpt${hits.length>1?'s':''}`+(hits.length>150?' · showing the first 150':''):'';
+      if(!hits.length){list.textContent='Nothing matches. Try another topic or “All music”.';return;}
+      hits.slice(0,150).forEach(e=>{const row=document.createElement('button');row.type='button';row.className='improw';
+        row.innerHTML='<b></b><span></span>';row.firstChild.textContent=(e.comp==='Bach'?'Bach, ':e.comp+', ')+e.title;
+        row.lastChild.textContent=`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.lab.map(l=>prettyRN(l[1])).join(' ')}`;
+        row.addEventListener('click',()=>{[...list.children].forEach(x=>x.classList.remove('on'));row.classList.add('on');showExcerpt(e);});
+        list.appendChild(row);});
+    };
+    const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
+    cr.textContent='Analyses: When in Rome corpus (Gotham et al.), CC BY-SA 4.0. Scores: music21, OpenScore, DCML.';pane.appendChild(cr);
+    q.addEventListener('input',draw);coll.addEventListener('change',draw);mode.addEventListener('change',draw);draw();
+  }
+  function showExcerpt(e){
+    detail.innerHTML='';
+    const h=document.createElement('h3');h.style.cssText='margin:16px 0 4px;font-size:1rem';h.textContent=(e.comp==='Bach'?'Bach, ':e.comp+', ')+e.title;
+    const info=document.createElement('div');info.className='status';
+    info.textContent=`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.meter} · ${e.tags.filter(t=>!/ key$/.test(t)).join(' · ')}`;
+    const rn=document.createElement('div');rn.style.cssText="margin-top:8px;font-family:'Times New Roman',Times,serif;font-size:1.05rem;font-weight:600";
+    rn.textContent=e.lab.map(l=>prettyRN(l[1])).join('  ');
+    detail.append(h,info,rn);
+    const f=document.createElement('div');f.className='rubform impform';f.style.marginTop='10px';
+    const sel=document.createElement('select');
+    (e.four?[['label','All four voices: students write the Roman numerals'],['B','Bass and numerals: students write the upper voices'],['SB','Soprano, bass and numerals: students add alto and tenor'],['show','All four voices with the numerals: for looking at together']]
+      :[['label','The music: students write the Roman numerals'],['show','The music with the numerals: for looking at together']]).forEach(([v,t])=>sel.add(new Option(t,v)));
+    const l=document.createElement('label');l.textContent='Students get';f.append(l,sel);detail.appendChild(f);
+    const note=document.createElement('p');note.className='status';note.style.marginTop='8px';
+    const say=()=>{note.textContent={label:"Students' numerals are checked against the notes, so any correct reading counts. The analysis above is for you; students don't see it.",
+      B:'The numerals are shown and locked. Students write soprano, alto and tenor, and their chords are checked against the numerals.',
+      SB:'The numerals are shown and locked. Students fill in alto and tenor, and their chords are checked against the numerals.',
+      show:'Students see the music and the analysis. Nothing to write; good for discussion or a warm-up.'}[sel.value]+
+      (e.four?'':' Parts are combined onto two staves.');};
+    sel.addEventListener('change',say);say();detail.appendChild(note);
+    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';
+    detail.appendChild(go);
+    go.addEventListener('click',()=>{
+      const v=sel.value,b=parseBoard(Object.assign({ink:[],labels:[]},JSON.parse(JSON.stringify(e.board))));b.lock=true;
+      if(v==='B'||v==='SB')['S','A','T'].forEach(k=>{if(!(v==='SB'&&k==='S'))b.notes[k]={};});
+      if(A.viewing)backToMine();snapshot();setBoard(b,true);
+      if(v!=='label'){const g=geometry(b);
+        b.labels=e.lab.map(([s,t])=>{const p=slotXY(g,s);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};});redraw();}
+      const task={label:'Write a Roman numeral under each chord.',B:'Realize the Roman numerals: write the soprano, alto and tenor above the bass.',SB:'Realize the Roman numerals: add the alto and tenor.',show:''}[v];
+      $('promptIn').value=(`${e.comp==='Bach'?'Bach':e.comp}, ${e.title}, mm. ${e.m[0]}–${e.m[1]}. `+task).slice(0,300);
+      teacherChanged();closeModal();
+      flash('Imported. Notes'+(v==='label'?'':' and numerals')+' are locked for students. Press Send to class when you are ready.');
+    });
+  }
+
 
   async function chorTab(){
     const q=document.createElement('input');q.type='search';q.placeholder='Title, BWV or Riemenschneider number';q.style.cssText='width:100%;box-sizing:border-box';
