@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · chord symbols</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · AP picks</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -3614,12 +3614,12 @@ function openImport(){
   }
   async function libTab(){
     const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
-    const q=document.createElement('input');q.type='search';q.placeholder='Title, opus, K. number…';q.style.cssText='flex:1;min-width:200px';
+    const q=document.createElement('input');q.type='search';q.placeholder='Composer, title, opus, K. number…';q.style.cssText='flex:1;min-width:200px';
     const coll=document.createElement('select');coll.add(new Option('All composers',''));
     bar.append(q,coll);
     const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px';
     const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
-    cr.textContent='Scores: Craig Sapp’s digital editions (Humdrum kern), CC BY-NC-SA 4.0.';
+    cr.textContent='Scores: Craig Sapp’s editions (Joplin, Mozart, Haydn, Beethoven, Chopin) and DCML (Grieg, Schumann Kinderszenen, Debussy, Corelli, Tchaikovsky), CC BY-NC-SA 4.0; Mutopia Project (Satie, Schumann Op. 68), public domain.';
     pane.append(bar,list,cr);list.textContent='Loading the score list…';
     let idx;try{idx=await loadScoreIndex();}catch(e){list.textContent=e.message;return;}
     [...new Set(idx.map(x=>x.coll))].forEach(c=>coll.add(new Option(c,c)));
@@ -3647,7 +3647,7 @@ function openImport(){
     const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
     const q=document.createElement('input');q.type='search';q.placeholder='Composer, title or numeral (e.g. N6, Ger65, V7/V)';q.style.cssText='flex:1;min-width:200px';
     const coll=document.createElement('select'),mode=document.createElement('select');
-    [['','All music'],['Bach chorales','Bach chorales'],['Piano sonatas','Piano sonatas'],['String quartets','String quartets'],['Art songs','Art songs'],['Textbook examples','Textbook examples'],['Other','Other']].forEach(([v,t])=>coll.add(new Option(t,v)));
+    [['','All music'],['Bach chorales','Bach chorales'],['Piano sonatas','Piano sonatas'],['Piano pieces','Piano pieces (Grieg, Schumann, Tchaikovsky, Debussy)'],['String quartets','String quartets'],['Trio sonatas','Corelli trio sonatas'],['Art songs','Art songs'],['Textbook examples','Textbook examples'],['Other','Other']].forEach(([v,t])=>coll.add(new Option(t,v)));
     [['','Major or minor'],['major','Major'],['minor','Minor']].forEach(([v,t])=>mode.add(new Option(t,v)));
     bar.append(q,coll,mode);
     const count=document.createElement('div');count.className='status';count.style.margin='8px 0 4px';
@@ -3656,28 +3656,40 @@ function openImport(){
     let all;try{all=await loadExcerpts();}catch(e){list.textContent=e.message;return;}
     const chip=(label,val)=>{const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=label;
       c.addEventListener('click',()=>{st.topic=st.topic===val?'':val;draw();});c.dataset.v=val;chips.appendChild(c);};
+    if(all.some(e=>e.ap))chip('★ AP picks','__ap');
     TOPICS.forEach(t=>{if(all.some(e=>e.tags.includes(t)))chip(SHORT[t]||t,t);});
-    const MAIN=['Bach chorales','Piano sonatas','String quartets','Art songs','Textbook examples'];
+    const MAIN=['Bach chorales','Piano sonatas','Piano pieces','String quartets','Trio sonatas','Art songs','Textbook examples'];
     const norm=s=>String(s).toLowerCase().replace(/[°º]/g,'o').replace(/ø/g,'%').replace(/\s+/g,'');
     const draw=()=>{
       [...chips.children].forEach(c=>{const on=c.dataset.v===st.topic;c.style.background=on?'var(--ink)':'';c.style.color=on?'#fff':'';});
       const s=q.value.trim().toLowerCase(),sn=norm(s);list.innerHTML='';
+      const row=(e,pre,extra)=>{const r=document.createElement('button');r.type='button';r.className='improw';
+        r.innerHTML='<b></b><span></span>';r.firstChild.textContent=(e.comp==='Bach'?'Bach, ':e.comp+', ')+e.title;
+        r.lastChild.textContent=(extra?extra+' · ':'')+`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.lab.map(l=>prettyRN(l[1])).join(' ')}`;
+        r.addEventListener('click',()=>{[...list.querySelectorAll('.improw')].forEach(x=>x.classList.remove('on'));r.classList.add('on');showExcerpt(e,pre);});
+        list.appendChild(r);};
+      if(st.topic==='__ap'){
+        const groups={};all.forEach(e=>(e.ap||[]).forEach(([i,name,task])=>{(groups[i]=groups[i]||{name,items:[]}).items.push([e,task]);}));
+        let n=0;Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(i=>{const G=groups[i];
+          const its=G.items.filter(([e])=>(!coll.value||(coll.value==='Other'?!MAIN.includes(e.coll):e.coll===coll.value))&&(!mode.value||e.mode===mode.value)&&(!s||(e.comp+' '+e.title).toLowerCase().includes(s)));
+          if(!its.length)return;
+          const h=document.createElement('div');h.className='status aphead';h.style.cssText='padding:10px 12px 2px;font-weight:700;color:var(--ink)';h.textContent=G.name;list.appendChild(h);
+          its.forEach(([e,task])=>{n++;row(e,task,{label:'Students write the numerals',B:'Realize from the bass',SB:'Add alto and tenor',show:'Look and listen'}[task]);});});
+        count.textContent=`${n} hand-picked excerpts, in teaching order: short, in easy keys, with a suggested task for each`;
+        if(!n)list.textContent='Nothing matches.';return;
+      }
       const hits=all.filter(e=>(!st.topic||e.tags.includes(st.topic))&&(!coll.value||(coll.value==='Other'?!MAIN.includes(e.coll):e.coll===coll.value))
         &&(!mode.value||e.mode===mode.value)
         &&(!s||(e.comp+' '+e.title+' '+e.coll).toLowerCase().includes(s)||e.lab.some(l=>norm(l[1])===sn)));
       count.textContent=hits.length?`${hits.length} excerpt${hits.length>1?'s':''}`+(hits.length>150?' · showing the first 150':''):'';
       if(!hits.length){list.textContent='Nothing matches. Try another topic or “All music”.';return;}
-      hits.slice(0,150).forEach(e=>{const row=document.createElement('button');row.type='button';row.className='improw';
-        row.innerHTML='<b></b><span></span>';row.firstChild.textContent=(e.comp==='Bach'?'Bach, ':e.comp+', ')+e.title;
-        row.lastChild.textContent=`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.lab.map(l=>prettyRN(l[1])).join(' ')}`;
-        row.addEventListener('click',()=>{[...list.children].forEach(x=>x.classList.remove('on'));row.classList.add('on');showExcerpt(e);});
-        list.appendChild(row);});
+      hits.slice(0,150).forEach(e=>row(e));
     };
     const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
-    cr.textContent='Analyses: When in Rome corpus (Gotham et al.), CC BY-SA 4.0. Scores: music21, OpenScore, DCML.';pane.appendChild(cr);
+    cr.textContent='Analyses: When in Rome corpus (Gotham et al.), CC BY-SA 4.0, and DCML (Grieg, Schumann, Tchaikovsky, Debussy, Corelli), CC BY-NC-SA 4.0.';pane.appendChild(cr);
     q.addEventListener('input',draw);coll.addEventListener('change',draw);mode.addEventListener('change',draw);draw();
   }
-  function showExcerpt(e){
+  function showExcerpt(e,pre){
     detail.innerHTML='';
     const h=document.createElement('h3');h.style.cssText='margin:16px 0 4px;font-size:1rem';h.textContent=(e.comp==='Bach'?'Bach, ':e.comp+', ')+e.title;
     const info=document.createElement('div');info.className='status';
@@ -3689,6 +3701,7 @@ function openImport(){
     const sel=document.createElement('select');
     (e.four?[['label','All four voices: students write the Roman numerals'],['B','Bass and numerals: students write the upper voices'],['SB','Soprano, bass and numerals: students add alto and tenor'],['show','All four voices with the numerals: for looking at together']]
       :[['label','The music: students write the Roman numerals'],['show','The music with the numerals: for looking at together']]).forEach(([v,t])=>sel.add(new Option(t,v)));
+    if(pre&&[...sel.options].some(o=>o.value===pre))sel.value=pre;
     const l=document.createElement('label');l.textContent='Students get';f.append(l,sel);detail.appendChild(f);
     const note=document.createElement('p');note.className='status';note.style.marginTop='8px';
     const say=()=>{note.textContent={label:"Students' numerals are checked against the notes, so any correct reading counts. The analysis above is for you; students don't see it.",
