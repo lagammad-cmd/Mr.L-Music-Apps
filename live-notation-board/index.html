@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · AP picks</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · AP picks 2</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -3477,7 +3477,7 @@ function scoreToBoard(sc,r,show){
 let CHORALES=null;
 async function loadChorales(){
   if(CHORALES)return CHORALES;
-  let r=await fetch('chorales.json',{cache:'force-cache'});
+  let r=await fetch('chorales.json',{cache:'no-cache'});
   if(!r.ok)r=await fetch('chorales.json',{cache:'reload'});   // a 'not found' from before the upload can be cached: ask again
   if(!r.ok)throw new Error('The chorale library (chorales.json) is not next to this page yet. Upload it to the same place as index.html.');
   CHORALES=await r.json();return CHORALES;
@@ -3493,7 +3493,7 @@ function choraleScore(c){
 let EXCERPTS=null;
 async function loadExcerpts(){
   if(EXCERPTS)return EXCERPTS;
-  let r=await fetch('excerpts.json',{cache:'force-cache'});
+  let r=await fetch('excerpts.json',{cache:'no-cache'});
   if(!r.ok)r=await fetch('excerpts.json',{cache:'reload'});   // a 'not found' from before the upload can be cached: ask again
   if(!r.ok)throw new Error('The excerpt library (excerpts.json) is not next to this page yet. Upload it to the same place as index.html.');
   EXCERPTS=await r.json();return EXCERPTS;
@@ -3545,7 +3545,7 @@ function transposeChanges(c,t){
    form of the imported-score format. Pitches are d*8 + accidental (0 none, 1 ♯, 2 ♭, 3 ♮, 4 𝄪, 5 𝄫). */
 let SCORE_IDX=null;const SCORE_FILES={};
 async function fetchJSON(u,what){
-  let r=await fetch(u,{cache:'force-cache'});if(!r.ok)r=await fetch(u,{cache:'reload'});
+  let r=await fetch(u,{cache:'no-cache'});if(!r.ok)r=await fetch(u,{cache:'reload'});
   if(!r.ok)throw new Error(`The ${what} (${u}) is not on the site yet. Upload the scores folder to the same place as index.html.`);
   return r.json();
 }
