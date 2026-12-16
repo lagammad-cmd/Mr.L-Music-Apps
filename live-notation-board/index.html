@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · score library</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · chord symbols</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -791,6 +791,18 @@ function labelNode(l){
         t.appendChild(sp);});
       return t;
     }
+    const cs=chordSym(raw);
+    if(cs){                                                  // a chord symbol: root, then quality, with extensions raised
+      const m=/^([A-G][♭♯]?)([^/]*)(\/.*)?$/.exec(prettySym(raw));
+      if(m){
+        let cur=0;const put=(txt,sup)=>{if(!txt)return;const at=sup?-9:0,sp=svgEl('tspan',{'font-size':sup?14:20,dy:at-cur});cur=at;sp.textContent=txt;t.appendChild(sp);};
+        t.setAttribute('font-family',"'Helvetica Neue',Arial,sans-serif");
+        put(m[1],false);
+        (m[2].match(/[♭♯]?\d+|[^♭♯\d]+|[♭♯]/g)||[]).forEach(tok=>put(tok,/\d/.test(tok)));
+        if(m[3])put(m[3],false);
+        return t;
+      }
+    }
     t.textContent=l.t;return t;
   }
   let dy=0;                                                  // tspans move relative to the one before: track the height we are at
@@ -1157,6 +1169,71 @@ function specProblem(m,spec,what,checkBass){
   if(extra)return`${noteName(extra.letter,extra.pc)} is not in ${what}`;
   return'';
 }
+/* ═══════════════════════════════════════════════════
+   CHORD SYMBOLS (lead sheets): Cmaj7, Dm7, G7♭9, Bø7, F♯m7♭5, E♭6, Csus4, C7♯11, D/F♯ …
+   chordSym:     symbol → root, the chord's pitch classes (required, allowed), slash bass
+   symProblem:   what is wrong with a written chord for a symbol ('' if nothing). Spelling is not checked,
+                 only pitches: G♭ for F♯ is fine in a chord symbol. The bass must be the root (or the
+                 slash note), except a rootless voicing, which leaves the root out altogether.
+═══════════════════════════════════════════════════ */
+const PC_SHARP=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],PC_FLAT=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+function chordSym(raw){
+  let t=String(raw||'').replace(/\s+/g,'').replace(/♯/g,'#').replace(/♭/g,'b').replace(/[()]/g,'');
+  const m=/^([A-G])([#b]?)(.*?)(?:\/([A-G])([#b]?))?$/.exec(t);if(!m)return null;
+  const pcOfName=(l,a)=>(NAT['CDEFGAB'.indexOf(l)]+(a==='#'?1:a==='b'?-1:0)+12)%12;
+  const root=pcOfName(m[1],m[2]),bass=m[4]?pcOfName(m[4],m[5]):null;
+  let q=m[3].replace(/Δ/g,'maj').replace(/^M(?=7|9|11|13|$)/,'maj').replace(/^-/,'m').replace(/^min/,'m').replace(/^mi(?!n)/,'m')
+    .replace(/ø7?/,'m7b5').replace(/^h7?/,'m7b5').replace(/°7/,'dim7').replace(/°/,'dim').replace(/^o7/,'dim7').replace(/^o$/,'dim').replace(/^\+/,'aug');
+  const iv=new Set([0]),req=new Set([0]);let third=4,fifth=7,seventh=null,ext=0,sixth=false;
+  const take=re=>{const k=re.exec(q);if(k){q=q.slice(0,k.index)+q.slice(k.index+k[0].length);return k;}return null;};
+  let k;
+  if((k=take(/^m(maj|M)7?/)))  {third=3;seventh=11;}
+  else if((k=take(/^m7b5/))){third=3;fifth=6;seventh=10;}
+  else if((k=take(/^dim7/))){third=3;fifth=6;seventh=9;}
+  else if((k=take(/^dim/))){third=3;fifth=6;}
+  else if((k=take(/^aug/))){fifth=8;}
+  else if((k=take(/^m(?!aj)/))){third=3;}
+  if((k=take(/^maj(7|9|11|13)?/))){seventh=11;ext=+(k[1]||0);if(!k[1]&&!/^\d/.test(q))seventh=null;}
+  if((k=take(/^(6\/9|69)/))){sixth=true;ext=9;q='add9'+q;}
+  else if((k=take(/^6/)))sixth=true;
+  if((k=take(/^(7|9|11|13)/))){if(seventh==null)seventh=10;ext=Math.max(ext,+k[1]);}
+  if((k=take(/^sus(2|4)?/)))third=k[1]==='2'?2:5;
+  const alts=[];let r;
+  while((r=take(/^(add)?([#b+-]?)(5|9|11|13|2|4)/))){
+    const acc=r[2]==='#'||r[2]==='+'?1:r[2]==='b'||r[2]==='-'?-1:0,n=+r[3];
+    if(n===5){fifth=7+acc;continue;}
+    const base={2:2,9:2,4:5,11:5,13:9}[n];alts.push((base+acc+12)%12);
+  }
+  if(q.replace(/alt/,'')!==''&&q!=='')return null;               // something we could not read
+  const alt=/alt/.test(m[3]);if(alt)seventh=10;
+  iv.add(third);req.add(third);
+  iv.add(fifth);if(fifth!==7||seventh==null&&!sixth)req.add(fifth);
+  if(seventh!=null){iv.add(seventh);req.add(seventh);}
+  if(sixth){iv.add(9);req.add(9);}
+  const opt=new Set();                                         // tensions that may be added
+  if(ext>=9)opt.add(2);if(ext>=11)opt.add(5);if(ext>=13)opt.add(9);
+  if(seventh!=null||sixth){if(!alts.some(a=>a===1||a===3)&&!alt)opt.add(2);if(seventh===10&&third===4&&!alts.includes(8)&&!alt)opt.add(9);}
+  if(alt)[1,3,6,8].forEach(a=>opt.add(a));
+  alts.forEach(a=>{iv.add(a);req.add(a);});
+  opt.forEach(a=>iv.add(a));
+  const flat=m[2]==='b'||(m[1]==='F'&&!m[2]);
+  return{root,bass,pcs:[...iv].map(x=>(root+x)%12),req:[...req].map(x=>(root+x)%12),name:raw,names:flat?PC_FLAT:PC_SHARP};
+}
+function symProblem(m,cs,rootlessOK){
+  const pcs=new Set(m.notes.map(n=>n.pc)),N=cs.names,what=prettySym(cs.name);
+  const extra=m.notes.find(n=>!cs.pcs.includes(n.pc));
+  if(extra)return`${N[extra.pc]} is not in ${what}`;
+  const rootless=!!rootlessOK&&!pcs.has(cs.root)&&cs.bass==null;
+  const miss=cs.req.filter(p=>!pcs.has(p)&&!(rootless&&p===cs.root));
+  if(miss.length)return`${what} needs ${miss.map(p=>N[p]).join(' and ')}`;
+  const b=m.bassNote;
+  if(b&&!rootless){const want=cs.bass!=null?cs.bass:cs.root;
+    if(b.pc!==want)return`${what} has ${N[want]} in the bass, not ${N[b.pc]}`+(cs.bass==null&&cs.pcs.includes(b.pc)?` (write ${cs.name.split('/')[0]}/${N[b.pc].replace('♭','b').replace('♯','#')} for an inversion)`:'');}
+  return'';
+}
+/* C7♭9 → the shown text, with ♭ ♯ ø Δ symbols */
+function prettySym(t){return String(t).replace(/(^[A-G])b/,'$1♭').replace(/(^[A-G])#/,'$1♯').replace(/\/([A-G])b/,'/$1♭').replace(/\/([A-G])#/,'/$1♯')
+  .replace(/([^A-G/])b(?=\d)/g,'$1♭').replace(/#(?=\d)/g,'♯').replace(/m7b5/,'ø7').replace(/^([A-G][♭♯]?)h7?/,'$1ø7').replace(/dim7/,'°7').replace(/dim/,'°').replace(/^([A-G][♭♯]?)o/,'$1°');}
 function labelChecks(board,qBoard,R){
   R=normRubric(R);const res=[];
   if(!R.given&&!R.labels)return res;
@@ -1202,6 +1279,13 @@ function labelChecks(board,qBoard,R){
       const why=incomplete?'':settle(m,x=>specProblem(x,spec,what,false));
       res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the figures",
         text:incomplete?`${where(m.slot)}: the chord for the figure ${ft} is not written yet`:`${where(m.slot)}: ${why}`}));
+    }else if(!P&&!figs){
+      const cs=chordSym(l.t);if(!cs)return;
+      const why=incomplete?'':settle(m,x=>symProblem(x,cs,board.rootless||(qBoard&&qBoard.rootless)));
+      if(giv&&!own)res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the symbol",
+        text:incomplete?`${where(m.slot)}: the chord for ${prettySym(l.t)} is not written yet`:`${where(m.slot)}: ${why}`}));
+      else res.push(Object.assign(base,{type:own?'own':'labels',ok:!why,kind:"Symbol doesn't match the notes",
+        text:`${where(m.slot)}: ${prettySym(l.t)} doesn't match the notes (${why})`}));
     }
   });
   res.keyName=noteName(K.tonicLetter,K.tonicPc)+(K.minor?' minor':' major');
@@ -1876,7 +1960,7 @@ function openEditor(p){
   const inp=document.createElement('input');inp.type='text';inp.className='labelEdit';inp.maxLength=40;inp.value=old?old.t:'';
   inp.setAttribute('aria-label','Label: Roman numeral or figures');inp.placeholder='V65';inp.autocomplete='off';inp.spellcheck=false;
   inp.setAttribute('autocapitalize','off');inp.setAttribute('autocorrect','off');
-  inp.title='Type it the quick way: V64, V7, viio7, vii%7, bVI, V65/V, It+6. It is drawn with stacked figures.';
+  inp.title='Type it the quick way: V64, V7, viio7, vii%7, bVI, V65/V, It+6 (drawn with stacked figures), or a chord symbol: Cmaj7, Dm7, G7b9, Bm7b5, F/A.';
   // a small box just under the label, so the label itself shows a live preview while you type
   inp.style.left=(at.x*k-6)+'px';inp.style.top=((at.y+12)*k)+'px';
   const fit=()=>{inp.size=Math.max(4,inp.value.length+1);};fit();
@@ -3240,6 +3324,22 @@ const SIG_ORDER_S=[3,0,4,1,5,2,6],SIG_ORDER_F=[6,2,5,1,4,0,3];
 function sigOf(fifths){const s={};(fifths>0?SIG_ORDER_S.slice(0,fifths):SIG_ORDER_F.slice(0,-fifths)).forEach(l=>s[l]=fifths>0?1:-1);return s;}
 const ACC_OF={1:'#','-1':'b',0:'n',2:'##','-2':'bb'};
 
+/* a MusicXML <harmony> (chord symbol) → the board's text for it: Cmaj7, F♯m7♭5, B♭7♯9, C/E */
+const HARM_KIND={major:'','major-seventh':'maj7','major-ninth':'maj9','major-11th':'maj11','major-13th':'maj13',minor:'m','minor-seventh':'m7',
+  'minor-ninth':'m9','minor-11th':'m11','minor-13th':'m13','major-minor':'m(maj7)',dominant:'7','dominant-ninth':'9','dominant-11th':'11',
+  'dominant-13th':'13',diminished:'dim','diminished-seventh':'dim7','half-diminished':'m7b5',augmented:'aug','augmented-seventh':'aug7',
+  'augmented-ninth':'aug9','major-sixth':'6','minor-sixth':'m6','suspended-second':'sus2','suspended-fourth':'sus4',Neapolitan:'',Italian:'',French:'',German:'',pedal:'',power:'5'};
+function harmonyText(el){
+  const r=xKid(el,'root');if(!r)return'';
+  const acc=a=>a>0?'#'.repeat(a):a<0?'b'.repeat(-a):'';
+  let t=xTxt(r,'root-step').toUpperCase()+acc(Math.round(xNum(r,'root-alter',0)));
+  const kind=xTxt(el,'kind');if(kind==='none'||kind==='power'||kind==='other')return'';
+  t+=HARM_KIND[kind]!=null?HARM_KIND[kind]:'';
+  xKids(el,'degree').forEach(d=>{const v=xTxt(d,'degree-value'),a=Math.round(xNum(d,'degree-alter',0)),ty=xTxt(d,'degree-type');
+    if(ty==='subtract')return;t+=(ty==='add'&&!a?'add':'')+acc(a)+v;});
+  const b=xKid(el,'bass');if(b)t+='/'+xTxt(b,'bass-step').toUpperCase()+acc(Math.round(xNum(b,'bass-alter',0)));
+  return chordSym(t)?t:'';
+}
 function parseMusicXML(text,Parser){
   const doc=new (Parser||DOMParser)().parseFromString(text,'application/xml');
   let root=doc.documentElement;
@@ -3250,7 +3350,7 @@ function parseMusicXML(text,Parser){
   const names={};xKids(xKid(root,'part-list'),'score-part').forEach(sp=>{names[sp.getAttribute('id')]=xTxt(sp,'part-name');});
   let title=xTxt(xKid(root,'work'),'work-title')||xTxt(root,'movement-title');
   let fifths=null,mode='major',beats=4,btype=4;
-  const lines={},ferm=[],measures=[];
+  const lines={},ferm=[],measures=[],harm=[];
   xKids(root,'part').forEach((part,pi)=>{
     const pid=part.getAttribute('id');let div=1;
     xKids(part,'measure').forEach((ms,mi)=>{
@@ -3263,6 +3363,7 @@ function parseMusicXML(text,Parser){
           const t=xKid(el,'time');if(t&&mi===0&&pi===0){beats=xNum(t,'beats',4);btype=xNum(t,'beat-type',4);}
         }else if(tag==='backup'){pos-=xNum(el,'duration',0);if(pos<0)pos=0;}
         else if(tag==='forward'){pos+=xNum(el,'duration',0);maxPos=Math.max(maxPos,pos);}
+        else if(tag==='harmony'){const h=harmonyText(el);if(h)harm.push([mi,(pos+xNum(el,'offset',0))*12/div,h]);}
         else if(tag==='note'){
           if(xKid(el,'grace')){warn.add('Grace notes were left out.');return;}
           if(xKid(el,'cue'))return;
@@ -3294,7 +3395,7 @@ function parseMusicXML(text,Parser){
   L.forEach(l=>l.notes.forEach(n=>{n[3]=n[3].map(([d,a])=>[d,a===(sig[d%7]||0)?null:(ACC_OF[a]||null)]);}));
   measures.forEach((m,i)=>{m.pickup=i===0&&(m.implicit||m.len<mlen-0.01)&&m.len>0;delete m.implicit;});
   title=(title||'').replace(/\.(mxl|musicxml|xml)$/i,'');
-  return{title,fifths,mode,meter:beats+'/'+btype,mlen,measures,lines:L.map(l=>({name:l.name,notes:l.notes,sk:l.sk})),ferm,warn:[...warn]};
+  return{title,fifths,mode,meter:beats+'/'+btype,mlen,measures,lines:L.map(l=>({name:l.name,notes:l.notes,sk:l.sk})),ferm,harm:[...new Map(harm.map(h=>[h[0]+':'+h[1],h])).values()],warn:[...warn]};
 }
 
 /* phrases from the fermatas in the top line: [{a,aOff,b,bOff}] in measure indexes and ticks */
@@ -3368,7 +3469,8 @@ function scoreToBoard(sc,r,show){
     });
     if(many)warn.add('The parts were combined onto the two staves.');
   }
-  return{board:b,warn:[...warn],fourV};
+  const harm=(sc.harm||[]).filter(([m,o])=>keep(m,o)).map(([m,o,t])=>[Math.round((m-r.a)*ml+o+shift(m)),t]);
+  return{board:b,warn:[...warn],fourV,harm};
 }
 
 /* the chorale library (chorales.json, next to this page) in the same form as an imported file */
@@ -3395,6 +3497,49 @@ async function loadExcerpts(){
   if(!r.ok)r=await fetch('excerpts.json',{cache:'reload'});   // a 'not found' from before the upload can be cached: ask again
   if(!r.ok)throw new Error('The excerpt library (excerpts.json) is not next to this page yet. Upload it to the same place as index.html.');
   EXCERPTS=await r.json();return EXCERPTS;
+}
+/* chord progressions for lead-sheet work, written in a home key (k: tonic pitch class, mi: minor) and moved to any key */
+const CHANGES=[
+  {g:'Building blocks',n:'ii–V–I (major)',k:0,bars:[['Dm7'],['G7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Building blocks',n:'ii–V–i (minor)',k:0,mi:1,bars:[['Dm7b5'],['G7b9'],['Cm6'],['Cm6']]},
+  {g:'Building blocks',n:'Turnaround: I–vi–ii–V',k:0,bars:[['Cmaj7','Am7'],['Dm7','G7'],['Cmaj7','Am7'],['Dm7','G7']]},
+  {g:'Building blocks',n:'Turnaround: iii–VI–ii–V',k:0,bars:[['Em7','A7'],['Dm7','G7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Building blocks',n:'Tritone substitution',k:0,bars:[['Dm7'],['Db7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Building blocks',n:'Backdoor ii–V',k:0,bars:[['Fm7'],['Bb7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Building blocks',n:'Secondary dominants: II7 and VI7',k:0,bars:[['Cmaj7'],['A7'],['D7'],['G7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Building blocks',n:'Cycle of dominants (as in “Sweet Georgia Brown,” 1925)',k:0,bars:[['A7'],['A7'],['D7'],['D7'],['G7'],['G7'],['C6'],['C6']]},
+  {g:'Building blocks',n:'Slash chords: descending bass',k:0,bars:[['C','G/B'],['Am','Em/G'],['F','C/E'],['Dm7','G7']]},
+  {g:'Building blocks',n:'Pop: I–V–vi–IV',k:0,bars:[['C'],['G'],['Am'],['F']]},
+  {g:'Building blocks',n:'Doo-wop: I–vi–IV–V',k:0,bars:[['C'],['Am'],['F'],['G']]},
+  {g:'Blues',n:'12-bar blues, bars 1–6',k:0,bars:[['C7'],['F7'],['C7'],['C7'],['F7'],['F7']]},
+  {g:'Blues',n:'12-bar blues, bars 7–12',k:0,bars:[['C7'],['C7'],['G7'],['F7'],['C7'],['G7']]},
+  {g:'Blues',n:'Jazz blues, bars 1–6',k:5,bars:[['F7'],['Bb7'],['F7'],['Cm7','F7'],['Bb7'],['Bdim7']]},
+  {g:'Blues',n:'Jazz blues, bars 7–12',k:5,bars:[['F7'],['D7'],['Gm7'],['C7'],['F7','D7'],['Gm7','C7']]},
+  {g:'Blues',n:'Minor blues, bars 1–6',k:0,mi:1,bars:[['Cm7'],['Fm7'],['Cm7'],['Cm7'],['Fm7'],['Fm7']]},
+  {g:'Blues',n:'Minor blues, bars 7–12',k:0,mi:1,bars:[['Cm7'],['Cm7'],['Ab7'],['G7'],['Cm7'],['G7']]},
+  {g:'Standards (changes only)',n:'Rhythm changes, A section (“I Got Rhythm”)',k:10,bars:[['Bb6','G7'],['Cm7','F7'],['Dm7','G7'],['Cm7','F7'],['Fm7','Bb7'],['Eb7','Ab7'],['Dm7','G7'],['Cm7','F7']]},
+  {g:'Standards (changes only)',n:'Rhythm changes, bridge (“I Got Rhythm”)',k:10,bars:[['D7'],['D7'],['G7'],['G7'],['C7'],['C7'],['F7'],['F7']]},
+  {g:'Standards (changes only)',n:'“Autumn Leaves,” A section',k:7,mi:1,bars:[['Cm7'],['F7'],['Bbmaj7'],['Ebmaj7'],['Am7b5'],['D7'],['Gm6'],['Gm6']]},
+  {g:'Standards (changes only)',n:'“All the Things You Are,” bars 1–8',k:8,bars:[['Fm7'],['Bbm7'],['Eb7'],['Abmaj7'],['Dbmaj7'],['G7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Standards (changes only)',n:'“Take the A Train,” A section',k:0,bars:[['Cmaj7'],['Cmaj7'],['D7#11'],['D7#11'],['Dm7'],['G7'],['Cmaj7'],['Dm7','G7']]},
+  {g:'Standards (changes only)',n:'“Satin Doll,” A section',k:0,bars:[['Dm7','G7'],['Dm7','G7'],['Em7','A7'],['Em7','A7'],['Am7','D7'],['Abm7','Db7'],['Cmaj7'],['Cmaj7']]},
+  {g:'Standards (changes only)',n:'“Fly Me to the Moon,” bars 1–8',k:0,bars:[['Am7'],['Dm7'],['G7'],['Cmaj7'],['Fmaj7'],['Bm7b5'],['E7'],['Am7','A7']]},
+  {g:'Standards (changes only)',n:'“Blue Bossa,” bars 1–8',k:0,mi:1,bars:[['Cm7'],['Cm7'],['Fm7'],['Fm7'],['Dm7b5'],['G7b9'],['Cm7'],['Cm7']]},
+  {g:'Standards (changes only)',n:'“Blue Bossa,” bars 9–16',k:0,mi:1,bars:[['Ebm7'],['Ab7'],['Dbmaj7'],['Dbmaj7'],['Dm7b5'],['G7b9'],['Cm7'],['Dm7b5','G7b9']]},
+  {g:'Standards (changes only)',n:'“Giant Steps,” bars 1–8',k:11,bars:[['Bmaj7','D7'],['Gmaj7','Bb7'],['Ebmaj7'],['Am7','D7'],['Gmaj7','Bb7'],['Ebmaj7','F#7'],['Bmaj7'],['Fm7','Bb7']]},
+];
+/* the key a progression lands in when moved up t semitones: its board key signature and a name */
+function changesKey(c,t){
+  const tonic=(c.k+t)%12,majPc=c.mi?(tonic+3)%12:tonic;
+  const K=KEYS.filter(k=>((k.n*7)%12+12)%12===majPc).sort((a,b)=>Math.abs(a.n)-Math.abs(b.n))[0];
+  const flat=K.n<0||(K.n===0&&c.mi&&false);
+  const nm=(flat?PC_FLAT:PC_SHARP)[tonic];
+  return{vex:K.vex,n:K.n,flat:K.n<0,label:nm+(c.mi?' minor':' major')};
+}
+function transposeChanges(c,t){
+  const K=changesKey(c,t),N=K.flat?PC_FLAT:PC_SHARP;
+  const mv=(l,a)=>N[(NAT['CDEFGAB'.indexOf(l)]+(a==='#'?1:a==='b'?-1:0)+t+12)%12].replace('♭','b').replace('♯','#');
+  return c.bars.map(bar=>bar.map(s=>s.replace(/^([A-G])([#b]?)/,(_,l,a)=>mv(l,a)).replace(/\/([A-G])([#b]?)$/,(_,l,a)=>'/'+mv(l,a))));
 }
 /* the score library (scores/index.json and one file per collection in the scores folder): complete pieces in a compact
    form of the imported-score format. Pitches are d*8 + accidental (0 none, 1 ♯, 2 ♭, 3 ♮, 4 𝄪, 5 𝄫). */
@@ -3423,7 +3568,50 @@ function openImport(){
   const detail=document.createElement('div');body.appendChild(detail);
   const tab=(label,fn)=>{const t=document.createElement('button');t.type='button';t.className='chip';t.textContent=label;
     t.addEventListener('click',()=>{[...tabs.children].forEach(x=>{x.style.background='';x.style.color='';});t.style.background='var(--ink)';t.style.color='#fff';pane.innerHTML='';detail.innerHTML='';fn();});tabs.appendChild(t);return t;};
-  const first=tab('Excerpts by topic',topicTab);tab('Bach chorales',chorTab);tab('Score library',libTab);tab('My own file',fileTab);first.click();
+  const first=tab('By topic',topicTab);tab('Chorales',chorTab);tab('Scores',libTab);tab('Jazz changes',jazzTab);tab('My file',fileTab);first.click();
+  function jazzTab(){
+    const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px';
+    const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
+    cr.textContent='Chord changes only, no melodies. Pick any key after you choose one.';
+    pane.append(list,cr);
+    let grp='';
+    CHANGES.forEach(c=>{
+      if(c.g!==grp){grp=c.g;const h=document.createElement('div');h.className='status';h.style.cssText='padding:8px 12px 2px;font-weight:700';h.textContent=grp;list.appendChild(h);}
+      const row=document.createElement('button');row.type='button';row.className='improw';row.innerHTML='<b></b><span></span>';
+      row.firstChild.textContent=c.n;row.lastChild.textContent=c.bars.map(b=>b.map(prettySym).join(' ')).join(' | ');
+      row.addEventListener('click',()=>{[...list.querySelectorAll('.improw')].forEach(x=>x.classList.remove('on'));row.classList.add('on');showChanges(c);});
+      list.appendChild(row);
+    });
+  }
+  function showChanges(c){
+    detail.innerHTML='';
+    const h=document.createElement('h3');h.style.cssText='margin:16px 0 4px;font-size:1rem';h.textContent=c.n;
+    const prev=document.createElement('div');prev.style.cssText="margin-top:6px;font-family:'Helvetica Neue',Arial,sans-serif;font-weight:600";
+    const f=document.createElement('div');f.className='rubform impform';f.style.marginTop='10px';
+    const keySel=document.createElement('select');
+    for(let t=0;t<12;t++){const k=changesKey(c,t);keySel.add(new Option(k.label,t));}
+    const task=document.createElement('select');
+    [['voice','Voice each chord: 3 or 4 notes, root in the bass'],['shell','Shell voicings: root, 3rd and 7th'],['rootless','Rootless voicings: 3rd, 7th and a tension, no root']].forEach(([v,t])=>task.add(new Option(t,v)));
+    const add=(label,el)=>{const l=document.createElement('label');l.textContent=label;f.append(l,el);};
+    add('Key',keySel);add('Students',task);
+    const note=document.createElement('p');note.className='status';note.style.marginTop='8px';
+    note.textContent="The chord symbols are locked. Students' chords are checked against them: every required note there, nothing outside the chord (added 9ths and 13ths are fine), and the root in the bass. For rootless voicings the root may be left out.";
+    const paint=()=>{prev.textContent=transposeChanges(c,+keySel.value).map(b=>b.map(prettySym).join('  ')).join('  |  ');};
+    keySel.addEventListener('change',paint);paint();
+    detail.append(h,prev,f,note);
+    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';detail.appendChild(go);
+    go.addEventListener('click',()=>{
+      const t=+keySel.value,K=changesKey(c,t),bars=transposeChanges(c,t);
+      const b=emptyBoard();Object.assign(b,{key:K.vex,meter:'4/4',measures:bars.length,staves:'grand',lock:true});if(task.value==='rootless')b.rootless=true;
+      if(A.viewing)backToMine();snapshot();setBoard(b,true);
+      const g=geometry(b);
+      b.labels=[];bars.forEach((bar,i)=>bar.forEach((sym,j)=>{const p=slotXY(g,i*g.bar+j*g.bar/bar.length);b.labels.push({x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t:sym});}));
+      redraw();
+      const what={voice:'Voice each chord in 3 or 4 notes, root in the bass.',shell:'Write a shell voicing for each chord: root in the bass, then the 3rd and 7th.',rootless:'Write a rootless voicing for each chord: the 3rd, the 7th and a tension, no root.'}[task.value];
+      $('promptIn').value=`${c.n} in ${K.label}. ${what}`.slice(0,300);
+      teacherChanged();closeModal();flash('The chord symbols are on the board and locked for students. Press Send to class when you are ready.');
+    });
+  }
   async function libTab(){
     const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
     const q=document.createElement('input');q.type='search';q.placeholder='Title, opus, K. number…';q.style.cssText='flex:1;min-width:200px';
@@ -3596,6 +3784,9 @@ function openImport(){
       .forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;showSel.appendChild(o);});
     const rnChk=document.createElement('input');rnChk.type='checkbox';rnChk.checked=true;rnChk.style.cssText='width:20px;height:20px;accent-color:var(--accent)';
     const rnRow=document.createElement('label');rnRow.className='impchk';rnRow.append(rnChk,document.createTextNode(" Check students' numerals against the chords (turns on that check in this question's rubric)"));
+    const harmSel=document.createElement('select');
+    [['show','Show them'],['write','Leave them off: students write the chord symbols']].forEach(([v,t])=>harmSel.add(new Option(t,v)));
+    if(sc.harm&&sc.harm.length)row('Chord symbols',harmSel);
     if(test&&test.fourV){row('Students get',showSel);if(A.lti)f.appendChild(rnRow);
       showSel.addEventListener('change',()=>{rnChk.parentNode&&(rnChk.disabled=showSel.value!=='all');});}
     detail.append(f,note);
@@ -3605,9 +3796,11 @@ function openImport(){
     go.addEventListener('click',()=>{
       let res;try{res=scoreToBoard(sc,rng,showSel.value);}catch(e){flash(e.message,true);return;}
       if(A.viewing)backToMine();snapshot();setBoard(res.board,true);
+      if(res.harm.length&&harmSel.value==='show'){const g=geometry(res.board);
+        res.board.labels=res.harm.map(([sl,t])=>{const p=slotXY(g,sl);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};});redraw();}
       const mm=`mm. ${sc.measures[rng.a].num}–${sc.measures[rng.b].num}`;
       const src=sc.src?`Bach, “${sc.title}” (BWV ${sc.src.bwv}${sc.src.r?', Riemenschneider '+sc.src.r:''}), ${mm}. `:sc.lib?`${sc.lib.c}, ${sc.title}, ${mm}. `:`${sc.title}, ${mm}. `;
-      const task=!res.fourV?'':{all:'Write a Roman numeral under each chord.',SB:'Add the alto and tenor.',B:'Write the soprano, alto and tenor above the bass.',S:'Harmonize the melody in four parts.'}[showSel.value];
+      const task=res.harm.length&&harmSel.value==='write'?'Write the chord symbols.':!res.fourV?'':{all:'Write a Roman numeral under each chord.',SB:'Add the alto and tenor.',B:'Write the soprano, alto and tenor above the bass.',S:'Harmonize the melody in four parts.'}[showSel.value];
       $('promptIn').value=(src+task).slice(0,300);
       if(res.fourV&&showSel.value==='all'&&rnChk.checked&&A.lti&&QS.set){const q=QS.set.qs[QS.cur];q.rubric=normRubric(Object.assign({},q.rubric,{labels:true}));}
       teacherChanged();closeModal();
