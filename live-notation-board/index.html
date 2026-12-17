@@ -158,6 +158,19 @@ button.chip.code:hover{border-color:var(--ink)}
 .prad b{display:block;font-size:.86rem}
 .prad small{display:block;font-size:.76rem;color:var(--ink2);margin-top:2px;font-weight:500}
 .chk.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* a lesson that is running: one compact strip in the teacher row */
+.lessonbar{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;font-size:.82rem;font-weight:600;color:var(--ink2);background:var(--surf);white-space:nowrap}
+.lessonbar[hidden]{display:none}
+#teacherRow.lesson-on #sendStatus,#teacherRow.lesson-on #btnNewQ{display:none}   /* ▶ sends the next board as a new question */
+#teacherRow #promptIn{min-width:240px}
+.lessonbar .lname{max-width:110px;overflow:hidden;text-overflow:ellipsis;margin-right:4px;color:var(--ink)}
+.lessonbar .lpos{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.lessonbar .ghost{padding:4px 8px;min-height:0}
+.libtabs{display:flex;gap:6px;margin:4px 0 10px}
+.lesson{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.lesson ol{margin:8px 0 6px;padding-left:22px}.lesson li{margin:3px 0;display:flex;gap:6px;align-items:center}
+.lesson li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lesson li .ghost{padding:2px 8px;min-height:0;font-size:.8rem}
 #optRows{display:contents}
 #optRows.shut{display:none}
 .rowbar .btn{padding:7px 14px}
@@ -246,7 +259,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 17 · pickups</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 17 · lessons + worksheets</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -353,10 +366,11 @@ body.lti .no-lti{display:none!important}
     <div class="rowbar" id="teacherRow">
       <input type="text" id="promptIn" maxlength="300" placeholder="Task for the class, e.g. Add an alto line" aria-label="Task for the class">
       <span class="status" id="sendStatus">Not sent yet</span>
+      <span class="lessonbar" id="lessonBar" hidden><span class="lname"></span><button type="button" class="ghost" id="lessonPrev" aria-label="Previous board in the lesson">◀</button><span class="lpos"></span><button type="button" class="ghost" id="lessonNext" aria-label="Next board in the lesson">▶</button><button type="button" class="ghost" id="lessonEnd" aria-label="End the lesson">✕</button></span>
       <button type="button" class="ghost" id="btnOptions" aria-expanded="true">Options</button>
       <button type="button" class="ghost" id="btnLibrary">Library</button>
-      <button type="button" class="ghost" id="btnImport" title="Put a Bach chorale or a MusicXML file on the board">Import score</button>
-      <button type="button" class="ghost" id="btnAnalysis" hidden title="Put the expert Roman numeral analysis of this excerpt on the board, for going over answers">Show the analysis</button>
+      <button type="button" class="ghost" id="btnImport" title="Put an excerpt, a chorale, a score or your own MusicXML file on the board">Import</button>
+      <button type="button" class="ghost" id="btnAnalysis" hidden title="Put the expert Roman numeral analysis of this excerpt on the board, for going over answers">Analysis</button>
       <button type="button" class="ghost no-lti" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
       <button type="button" class="ghost no-lti" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
       <label class="chk no-lti"><input type="checkbox" id="autoSend"> Send as I write</label>
@@ -421,7 +435,8 @@ body.lti .no-lti{display:none!important}
           <button type="button" class="pillbtn" aria-haspopup="true" aria-expanded="false"><span class="pk">Extras</span> <span class="pv"></span><svg class="pcar" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
           <div class="pop" hidden>
             <div class="pcol"><label class="chk"><input type="checkbox" id="allowSaveChk"> Students can save</label>
-            <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label></div>
+            <label class="chk" title="Check four-voice writing against the Chorale Writer (AP) rules"><input type="checkbox" id="apChk" checked> Part-writing check</label>
+            <label class="chk" title="Four voices: students label each non-chord tone (P, N, S, APP, ET, ANT, RET) above the note; missing ones count as mistakes"><input type="checkbox" id="nctChk"> Students label non-chord tones</label></div>
           </div>
         </div>
         <span class="spacer"></span>
@@ -621,8 +636,15 @@ function geometry(board){
   return{n,bar,beat,beam:BEAM_UNIT(board.meter),grand,rows,perRow,extra,mw,rowH,sw:(mw-22)/bar,rsw,pk,mLen,mOff,mS,mW,
     A:12+extra+32,H:rows*rowH+20,T0:[],B0:[]};   // each measure starts 32 units after its barline
 }
+/* the height for a non-chord tone label at x in a row: above the top staff, and above any note there */
+function nctY(row,x){
+  const g=B.g,b=B.board;let y=g.T0[row]-14;
+  LAYER_KEYS.filter(lk=>LAYERS[lk].staff===0||!g.grand).forEach(lk=>Object.keys(b.notes[lk]).forEach(sl=>{const q=slotXY(g,+sl);
+    if(q.row!==row||Math.abs(q.x-7-x)>16)return;(b.notes[lk][sl].ps||[]).forEach(p=>{y=Math.min(y,pitchY(row,g.grand?0:(b.staves==='bass'?1:0),p[0])-34);});}));
+  return +Math.max(row*g.rowH+4,y).toFixed(1);
+}
 /* "m. 3, beat 2" as the board numbers it (with a pickup, the first full measure is 1 and the pickup is "the pickup") */
-function measureName(g,sl){const m=Math.floor(sl/g.bar),bt=`beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+function measureName(g,sl){const m=Math.floor(sl/g.bar),fr=((sl%g.bar)%g.beat)/g.beat,frac=fr?({'0.5':'½','0.25':'¼','0.75':'¾'}[String(fr)]||(Math.abs(fr-1/3)<0.01?'⅓':Math.abs(fr-2/3)<0.01?'⅔':'')):'',bt=`beat ${Math.floor((sl%g.bar)/g.beat)+1}${frac}`;
   return g.pk&&m===0?`the pickup, ${bt}`:`m. ${g.pk?m:m+1}, ${bt}`;}
 /* the Pickup menu: none, an eighth, or whole beats short of a full measure */
 function paintPickupSel(){
@@ -807,6 +829,10 @@ function canonLabel(raw){
   return P.acc+P.num+P.q+P.f.join('/')+(P.sec?'/'+P.sec:'');
 }
 function labelNode(l){
+  if(typeof isNCTLabel==='function'&&isNCTLabel(l)){            // a non-chord tone label: small, italic, above the music
+    const n=svgEl('text',{x:l.x,y:l.y,'font-family':"'Helvetica Neue',Arial,sans-serif",'font-size':16,'font-style':'italic','font-weight':600,fill:l.c||INK});
+    n.textContent=String(l.t).trim().toUpperCase().replace(/-/g,'–');return n;
+  }
   const t=svgEl('text',{x:l.x,y:l.y,'font-family':"'Times New Roman',Times,serif",'font-size':22,'font-weight':600,fill:l.c||INK});
   const P=parseLabel(l.t);
   if(!P){
@@ -1187,14 +1213,14 @@ function readAsRN(c,K){
   const dn=scale.indexOf((rel+11)%12)+1;return'♯'+base(ROMAN_UP[dn-1]);
 }
 /* does a written chord (moment) match a spec? returns '' or the reason it does not */
-function specProblem(m,spec,what,checkBass){
+function specProblem(m,spec,what,checkBass,loose){
   const byLetter={};m.notes.forEach(n=>{(byLetter[n.letter]=byLetter[n.letter]||[]).push(n);});
   const want=spec.letters?spec.letters.map((l,i)=>({letter:l,pc:spec.pcs[i],req:spec.req.includes(i)||!(spec.fifthOptional&&i===2)})):spec;
   if(checkBass&&spec.letters){const b=m.bassNote,wb=want[spec.bassIdx];
     if(b&&(b.letter!==wb.letter||b.pc!==wb.pc))return`${what} has ${noteName(wb.letter,wb.pc)} in the bass, not ${noteName(b.letter,b.pc)}`;}
   for(const w of want){const have=byLetter[w.letter];
     if(have&&have.some(n=>n.pc!==w.pc)){const bad=have.find(n=>n.pc!==w.pc);return`${what} needs ${noteName(w.letter,w.pc)}, not ${noteName(bad.letter,bad.pc)}`;}
-    if(!have&&w.req)return`${what} needs ${noteName(w.letter,w.pc)}`;}
+    if(!have&&w.req&&!loose)return`${what} needs ${noteName(w.letter,w.pc)}`;}
   const extra=m.notes.find(n=>!want.some(w=>w.letter===n.letter));
   if(extra)return`${noteName(extra.letter,extra.pc)} is not in ${what}`;
   return'';
@@ -1264,13 +1290,75 @@ function symProblem(m,cs,rootlessOK){
 /* C7♭9 → the shown text, with ♭ ♯ ø Δ symbols */
 function prettySym(t){return String(t).replace(/(^[A-G])b/,'$1♭').replace(/(^[A-G])#/,'$1♯').replace(/\/([A-G])b/,'/$1♭').replace(/\/([A-G])#/,'/$1♯')
   .replace(/([^A-G/])b(?=\d)/g,'$1♭').replace(/#(?=\d)/g,'♯').replace(/m7b5/,'ø7').replace(/^([A-G][♭♯]?)h7?/,'$1ø7').replace(/dim7/,'°7').replace(/dim/,'°').replace(/^([A-G][♭♯]?)o/,'$1°');}
+/* ═══════════════════════════════════════════════════
+   NON-CHORD TONES in four-voice music: detectNCTs(board) → [{slot,v,d,midi,type}]
+   type: P passing, N neighbor, S suspension, RET retardation, APP appoggiatura (leap in, step out),
+   ET escape tone (step in, leap out), ANT anticipation. On the beat, a note is a non-chord tone when the
+   chord only makes sense without it and it moves on by step; off the beat, when it is not in the chord
+   that started the beat (a new bass note with a complete chord starts a new chord).
+═══════════════════════════════════════════════════ */
+const NCT_NAMES={P:'passing tone',N:'neighbor tone',S:'suspension',RET:'retardation',APP:'appoggiatura',ET:'escape tone',ANT:'anticipation',PED:'pedal tone'};
+const NCT_ALIAS={P:'P',PT:'P',N:'N',NT:'N',S:'S',SUS:'S','4-3':'S','7-6':'S','9-8':'S','2-3':'S','4–3':'S','7–6':'S','9–8':'S','2–3':'S',
+  RET:'RET',APP:'APP',APPO:'APP',IN:'APP',ET:'ET',ESC:'ET',ANT:'ANT',PED:'PED'};
+const nctType=t=>NCT_ALIAS[String(t||'').trim().toUpperCase()]||null;
+/* "N" is a neighbor tone above the music and a Neapolitan on the numeral line below it */
+const isNCTLabel=(l,g)=>{const ty=nctType(l.t);if(!ty)return false;if(String(l.t).trim().toUpperCase()!=='N')return true;
+  g=g||B.g;return !g||(l.y-Math.floor(l.y/g.rowH)*g.rowH)<g.rowH*0.5;};
+function detectNCTs(board){
+  if(board.vmode!=='four'||board.staves!=='grand')return[];
+  const g=geometry(board),K=keyOf(board),ev=soundEvents(board).sort((a,b)=>a.slot-b.slot);
+  const byV={};ev.forEach(e=>(byV[e.lk]=byV[e.lk]||[]).push(e));
+  if(Object.keys(byV).length<3)return[];
+  const prevOf=e=>{const L=byV[e.lk],i=L.indexOf(e),p=L[i-1];return p&&p.slot+p.len===e.slot?p:null;};
+  const nextOf=e=>{const L=byV[e.lk],i=L.indexOf(e),q=L[i+1];return q&&e.slot+e.len===q.slot?q:null;};
+  const at=s=>ev.filter(e=>e.slot<=s&&s<e.slot+e.len);
+  const tonic=(K.tonicPc!=null?K.tonicPc:0);
+  const chordOf=notes=>{if(notes.length<2)return null;let b=notes[0];notes.forEach(n=>{if(n.midi<b.midi)b=n;});return identifyChord(notes.map(n=>n.midi),b.midi,tonic);};
+  const step=(a,b)=>Math.abs(a.d-b.d)===1,leap=(a,b)=>Math.abs(a.d-b.d)>=2;
+  const out=[],frame={};                                     // frame[beat start] = the chord's pitch classes for that beat
+  const slots=[...new Set(ev.map(e=>e.slot))].sort((a,b)=>a-b);
+  const accented=(s,notes)=>{                                 // the notes to leave out so the rest makes a chord
+    if(chordOf(notes))return{chord:chordOf(notes),out:[]};
+    const tryOut=set=>{const rest=notes.filter(n=>!set.includes(n));const c=chordOf(rest);
+      if(!c||rest.length<2)return null;
+      for(const x of set){const q=nextOf(x);if(!q||!step(x,q)||!c.pcs.includes(pcOf(q.midi)))return null;}return c;};
+    for(const x of notes){const c=tryOut([x]);if(c)return{chord:c,out:[x]};}
+    for(let i=0;i<notes.length;i++)for(let j=i+1;j<notes.length;j++){const c=tryOut([notes[i],notes[j]]);if(c)return{chord:c,out:[notes[i],notes[j]]};}
+    return null;
+  };
+  const kindOn=x=>{const p=prevOf(x),q=nextOf(x),held=x.slot<curSlot;
+    if(held||(p&&p.midi===x.midi))return q&&q.d<x.d?'S':'RET';
+    if(p&&step(p,x)&&q&&step(x,q))return Math.sign(x.d-p.d)===Math.sign(q.d-x.d)?'P':'N';
+    if(p&&leap(p,x)&&q&&step(x,q))return'APP';
+    return null;};
+  let curSlot=0;
+  slots.forEach(s=>{
+    curSlot=s;const notes=at(s),beat0=Math.floor(s/g.beat)*g.beat,bassAtt=notes.some(n=>n.slot===s&&n.midi===Math.min(...notes.map(x=>x.midi)));
+    if(s%g.beat===0||(bassAtt&&chordOf(notes))||frame[beat0]==null){
+      const A=accented(s,notes);if(!A){frame[beat0]=frame[beat0]||null;return;}
+      frame[beat0]=A.chord.pcs;
+      A.out.forEach(x=>{const k=kindOn(x);if(k)out.push({slot:s,v:x.lk,d:x.d,midi:x.midi,type:k});});
+      return;
+    }
+    const pcs=frame[beat0];if(!pcs)return;
+    notes.filter(n=>n.slot===s&&!pcs.includes(pcOf(n.midi))).forEach(n=>{
+      const p=prevOf(n),q=nextOf(n);let k=null;
+      if(q&&q.midi===n.midi)k='ANT';
+      else if(p&&q&&step(p,n)&&step(n,q))k=Math.sign(n.d-p.d)===Math.sign(q.d-n.d)?'P':'N';
+      else if(p&&q&&step(p,n)&&leap(n,q))k='ET';
+      else if(p&&q&&leap(p,n)&&step(n,q))k='APP';
+      if(k)out.push({slot:s,v:n.lk,d:n.d,midi:n.midi,type:k});
+    });
+  });
+  return out;
+}
 function labelChecks(board,qBoard,R){
   R=normRubric(R);const res=[];
   if(!R.given&&!R.labels)return res;
   const g=geometry(board),moments=chordMoments(board);if(!moments.length)return res;
   const own=qBoard===board,given=own?board.labels.filter(l=>!l.m):((qBoard&&qBoard.labels)||[]);
   const isGiven=l=>own||!!l.g||given.some(x=>x.t===l.t&&Math.abs(x.x-l.x)<1.5&&Math.abs(x.y-l.y)<1.5);
-  const labels=(board.labels||[]).filter(l=>!l.m);
+  const allLabels=(board.labels||[]).filter(l=>!l.m),labels=allLabels.filter(l=>!isNCTLabel(l,g)),nctLabels=allLabels.filter(l=>isNCTLabel(l,g));
   const K=keyInfo(board,labels.map(l=>l.t));
   const where=sl=>measureName(g,sl);
   const momentFor=l=>{let best=null;moments.forEach(m=>{const q=slotXY(g,m.slot);if(q.row!==Math.floor(l.y/g.rowH))return;const off=Math.abs(q.x-7-l.x);if(off<=24&&(!best||off<best.off))best={m,off};});return best&&best.m;};
@@ -1293,11 +1381,12 @@ function labelChecks(board,qBoard,R){
     const giv=isGiven(l),P=parseLabel(l.t),figs=P&&P.num?null:parseFigures(l.t);
     if(giv&&!R.given&&!own)return;if(!giv&&!R.labels)return;
     if(own&&!R.given&&!R.labels)return;
-    const incomplete=new Set(m.notes.map(n=>n.pc)).size<2||m.notes.length<3;
+    const two=!!(board.melBass||(qBoard&&qBoard.melBass))&&m.notes.length===2&&new Set(m.notes.map(n=>n.pc)).size===2;
+    const incomplete=!two&&(new Set(m.notes.map(n=>n.pc)).size<2||m.notes.length<3);
     const base={slot:m.slot,notes:m.notes.map(n=>({v:n.v,slot:n.slot,d:n.d})),incomplete,label:l.t,given:giv&&!own,own};
     if(P&&P.num){
       const spec=rnSpec(P,K,false);if(!spec)return;
-      const why=incomplete?'':settle(m,x=>specProblem(x,spec,spec.name,true)),mr=why?settle.at:m;
+      const why=incomplete?'':settle(m,x=>specProblem(x,spec,spec.name,true,two)),mr=why?settle.at:m;
       const c=identifyChord(mr.notes.map(n=>n.midi),mr.bass,K.tonicPc);
       const read=readAsRN(c,K);
       if(giv&&!own)res.push(Object.assign(base,{type:'given',ok:!why&&!incomplete,kind:"Chord doesn't match the numeral",
@@ -1318,6 +1407,23 @@ function labelChecks(board,qBoard,R){
         text:`${where(m.slot)}: ${prettySym(l.t)} doesn't match the notes (${why})`}));
     }
   });
+  // non-chord tone labels, and (when the task asks for them) the ones left unlabeled
+  const nctTask=!!(board.nctTask||(qBoard&&qBoard.nctTask));
+  if(nctLabels.length||nctTask){
+    const found=detectNCTs(board),VN={S:'soprano',A:'alto',T:'tenor',B:'bass'},done=new Set();
+    const nm=n=>`the ${VN[n.v]||'voice'}'s ${noteName(n.d%7,pcOf(n.midi))}`;
+    nctLabels.forEach(l=>{if(!R.labels&&!own)return;
+      const m=momentFor(l);if(!m)return;const ty=nctType(l.t),here=found.filter(n=>n.slot===m.slot);
+      const hit=here.find(n=>n.type===ty);if(hit)done.add(hit.slot+hit.v);else if(here.length)done.add(here[0].slot+here[0].v);
+      res.push({slot:m.slot,type:own?'own':'labels',ok:!!hit,label:l.t,kind:'Non-chord tone label',notes:[],
+        text:hit?'':here.length?`${where(m.slot)}: ${nm(here[0])} is ${/^[AE]/.test(NCT_NAMES[here[0].type])?'an':'a'} ${NCT_NAMES[here[0].type]} (${here[0].type}), not ${ty}`:`${where(m.slot)}: there is no non-chord tone here to label ${ty}`});});
+    if(nctTask&&!own)found.forEach(n=>{if(done.has(n.slot+n.v)||nctLabels.some(l=>{const m=momentFor(l);return m&&m.slot===n.slot;}))return;
+      res.push({slot:n.slot,type:'labels',ok:false,label:'',kind:'Non-chord tone not labeled',notes:[],text:`${where(n.slot)}: ${nm(n)} is a non-chord tone; label it`});});
+  }
+  // a bass line under a melody: every bass note on a beat needs a numeral
+  if(board.melBass&&!own&&R.labels){const ls=new Set(labels.map(l=>{const m=momentFor(l);return m&&m.slot;}));
+    moments.forEach(m=>{if(m.bassNote&&m.bassNote.slot===m.slot&&m.bassNote.v==='B'&&m.slot%g.beat===0&&!ls.has(m.slot))
+      res.push({slot:m.slot,type:'labels',ok:false,label:'',kind:'Numeral missing',notes:[],text:`${where(m.slot)}: write a Roman numeral for the bass note on this beat`});});}
   res.keyName=noteName(K.tonicLetter,K.tonicPc)+(K.minor?' minor':' major');
   return res;
 }
@@ -1982,7 +2088,7 @@ function labelLineY(row){
 function openEditor(p){
   closeEditor();
   const b=B.board,g=B.g,old=b.labels.find(l=>canErase(l)&&labelHit(l,p)),r=B.inkSvg.getBoundingClientRect(),k=r.width/W;
-  const at=old?{x:old.x,y:old.y}:{x:+p.x.toFixed(1),y:+p.y.toFixed(1)};
+  const at=old?{x:old.x,y:old.y}:{x:+p.x.toFixed(1),y:+p.y.toFixed(1),ry:+p.y.toFixed(1)};   // ry: where it was tapped, before lining up
   if(!old){
     const row=Math.max(0,Math.min(g.rows-1,Math.floor(p.y/g.rowH)));let best=null;
     LAYER_KEYS.forEach(lk=>Object.keys(b.notes[lk]).forEach(sl=>{const q=slotXY(g,+sl);if(q.row!==row||+sl>=g.n*g.bar)return;const off=Math.abs(q.x-7-p.x);if(off<=18&&(!best||off<best.off))best={x:q.x-7,off};}));
@@ -2016,7 +2122,9 @@ function closeEditor(){
   if(ed.cancel||(ed.old?t===ed.old.t:!t)){if(ed.old)drawInk(B.inkSvg,B.board);return;}
   snapshot();
   if(ed.old){if(t)ed.old.t=t;else B.board.labels=B.board.labels.filter(l=>l!==ed.old);}
-  else{const l={x:ed.at.x,y:ed.at.y,t,c:B.ink==='erase'?INK:B.ink};if(B.markOnly)l.m=1;B.board.labels.push(l);}
+  else{const l={x:ed.at.x,y:ed.at.y,t,c:B.ink==='erase'?INK:B.ink};if(B.markOnly)l.m=1;
+    if(nctType(t)&&(t.trim().toUpperCase()!=='N'||((ed.at.ry!=null?ed.at.ry:ed.at.y)%B.g.rowH)<B.g.rowH*0.5)){const row=Math.max(0,Math.floor(ed.at.y/B.g.rowH));l.y=nctY(row,l.x);}
+    B.board.labels.push(l);}
   drawInk(B.inkSvg,B.board);changed();
 }
 
@@ -2435,16 +2543,16 @@ function setMode(m){closeEditor();if(m!=='draw'){flushInk();HW.last=null;}B.mode
    SAVING a board as a picture or a PDF
    The notation and the pen layer are combined into one drawing, with the task and name printed above.
 ═══════════════════════════════════════════════════ */
-function picture(nSvg,inkSvg,H,task,who){
-  const pad=74,full=H+pad,xs=new XMLSerializer();
+function picture(nSvg,inkSvg,H,task,who,plain){
+  const pad=plain?(task?44:6):74,full=H+pad,xs=new XMLSerializer();
   const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   const sub=[who,new Date().toLocaleDateString([], {year:'numeric',month:'long',day:'numeric'})].filter(Boolean).join('  ·  ');
   const copy=nSvg.cloneNode(true);                           // keep the staff drawing's own settings (stems rely on them)
   copy.removeAttribute('style');copy.setAttribute('x',0);copy.setAttribute('y',0);copy.setAttribute('width',W);copy.setAttribute('height',H);
   const ink=[...inkSvg.children].filter(n=>!n.hasAttribute('data-ui')).map(n=>xs.serializeToString(n)).join('');
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W*2}" height="${full*2}" viewBox="0 0 ${W} ${full}"><rect width="${W}" height="${full}" fill="#fff"/>`
-    +`<text x="24" y="36" font-family="Helvetica,Arial,sans-serif" font-size="21" font-weight="700" fill="#11141b">${esc(task||'Notation Board')}</text>`
-    +`<text x="24" y="58" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4a5060">${esc(sub)}</text>`
+    +(plain&&!task?'':`<text x="24" y="36" font-family="Helvetica,Arial,sans-serif" font-size="21" font-weight="700" fill="#11141b">${esc(task||'Notation Board')}</text>`)
+    +(plain?'':`<text x="24" y="58" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4a5060">${esc(sub)}</text>`)
     +`<g transform="translate(0,${pad})">${xs.serializeToString(copy)}${ink}</g></svg>`;
   return new Promise((res,rej)=>{
     const img=new Image();
@@ -2466,6 +2574,66 @@ function addPage(doc,p,first){
   const wide=p.w>=p.h;if(!first)doc.addPage('letter',wide?'landscape':'portrait');
   const pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),m=28,k=Math.min((pw-2*m)/p.w,(ph-2*m)/p.h);
   doc.addImage(p.canvas.toDataURL('image/png'),'PNG',(pw-p.w*k)/2,m,p.w*k,p.h*k,undefined,'FAST');
+}
+/* ═══════════════════════════════════════════════════
+   WORKSHEETS: excerpts from the library on paper, with an answer key.
+   buildExcerptBoard(e,task) makes the board a task gives students; the key shows the composer's
+   notes with the analysis (and figures, non-chord tones) on it.
+═══════════════════════════════════════════════════ */
+function buildExcerptBoard(e,v,key){
+  const b=parseBoard(Object.assign({ink:[],labels:[]},JSON.parse(JSON.stringify(e.board))));b.lock=false;
+  if(v==='FB'||v==='FBS')b.twoLines=true;
+  if(!key){
+    if(['B','SB','FB','FBS'].includes(v))['S','A','T'].forEach(k=>{if(!((v==='SB'||v==='FBS')&&k==='S'))b.notes[k]={};});
+    if(v==='MB')['A','T','B'].forEach(k=>b.notes[k]={});
+  }
+  return b;
+}
+const WS_TASK={label:'Write a Roman numeral under each chord.',B:'Realize the Roman numerals in four parts.',SB:'Add the alto and tenor.',
+  FB:'Realize the figured bass in four parts and write the Roman numerals.',FBS:'Realize the figured bass: add the alto and tenor.',
+  NCT:'Label the non-chord tones and write the Roman numerals.',MB:'Write a bass line and Roman numerals for this melody.'};
+const WS_OK={label:e=>true,B:e=>e.four,SB:e=>e.four,FB:e=>!!e.fb,FBS:e=>!!e.fb,NCT:e=>e.four,MB:e=>e.four};
+async function excerptPicture(e,v,key,heading){
+  const b=buildExcerptBoard(e,v,key),host=document.createElement('div');
+  host.style.cssText=`position:fixed;left:-${W*2}px;top:0;width:${W}px`;document.body.appendChild(host);
+  try{
+    const n=document.createElement('div');host.appendChild(n);const g=drawNotation(n,b);
+    const keepB=B.board,keepG=B.g;B.board=b;B.g=g;                  // the label helpers read the board being placed
+    try{
+      const at=(s,t,line2)=>{const p=slotXY(g,s);let y=labelLineY(p.row);if(line2)y=Math.min(p.row*g.rowH+g.rowH-4,y+30);return{x:+(p.x-7).toFixed(1),y:+y.toFixed(1),t};};
+      const fig=(v==='FB'||v==='FBS')&&e.fb?e.fb.filter(x=>x[1]).map(([s,t])=>at(s,t)):[];
+      if(!key){b.labels=fig.concat(['B','SB'].includes(v)?e.lab.map(([s,t])=>at(s,t)):[]);}
+      else{b.labels=fig.concat(e.lab.map(([s,t])=>at(s,t,!!fig.length)));
+        if(v==='NCT')detectNCTs(b).forEach(x=>{const p=slotXY(g,x.slot),xx=+(p.x-7).toFixed(1);b.labels.push({x:xx,y:nctY(p.row,xx),t:x.type});});}
+    }finally{B.board=keepB;B.g=keepG;}
+    const ink=svgEl('svg',{viewBox:`0 0 ${W} ${g.H}`});host.appendChild(ink);drawInk(ink,b);
+    return await picture(n.querySelector('svg'),ink,g.H,heading,'',true);
+  }finally{host.remove();}
+}
+async function makeWorksheet(items,opt){
+  if(!hasPdf()){flash('The PDF tool did not load. Check the connection and reload the page.',true);return;}
+  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'pt',format:'letter',compress:true});
+  const pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),m=40;
+  const section=async(key)=>{
+    let y=m;
+    doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text((opt.title||'Worksheet')+(key?' — answer key':''),m,y+6);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    if(!key)doc.text('Name ______________________________     Date ____________',m,y+24);
+    y+=key?24:40;
+    for(let i=0;i<items.length;i++){
+      const [e,v]=items[i];
+      const head=`${i+1}. ${e.comp==='Bach'?'Bach':e.comp}, ${e.title}, mm. ${e.m[0]}–${e.m[1]} (${exKey(e)}). ${key?'':WS_TASK[v]}`;
+      const p=await excerptPicture(e,v,key,'');
+      const w=pw-2*m,h=p.h*w/p.w;doc.setFont('helvetica','bold');doc.setFontSize(10.5);
+      const lines=doc.splitTextToSize(head,w),th=lines.length*13+4;
+      if(y+th+h>ph-m){doc.addPage('letter','portrait');y=m;}
+      doc.text(lines,m,y+10);y+=th;
+      doc.addImage(p.canvas.toDataURL('image/png'),'PNG',m,y,w,h,undefined,'FAST');y+=h+14;
+    }
+  };
+  await section(false);
+  if(opt.key){doc.addPage('letter','portrait');await section(true);}
+  download(doc.output('blob'),fileName(opt.title||'Worksheet')+'.pdf');
 }
 const newPdf=p=>new window.jspdf.jsPDF({orientation:p.w>=p.h?'landscape':'portrait',unit:'pt',format:'letter',compress:true});
 const hasPdf=()=>!!(window.jspdf&&window.jspdf.jsPDF);
@@ -3297,8 +3465,84 @@ const lib={
 };
 function openModal(title){$('modalTitle').textContent=title;$('modalBody').innerHTML='';show('modal',true);$('modalClose').focus();return $('modalBody');}
 function closeModal(){show('modal',false);}
-function openLibrary(){
+/* ═══════════════════════════════════════════════════
+   LESSONS: an ordered list of boards to step through in class (kept in this browser).
+   lessons = [{name, ts, items:[{name,prompt,board}]}]. While one runs, the strip in the teacher row
+   shows "name · 2 of 6 ◀ ▶ ✕"; stepping loads the board and, in a live class, sends it as a new question.
+═══════════════════════════════════════════════════ */
+const lessons={all(){try{const a=JSON.parse(localStorage.getItem('lnb_lessons')||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}},
+  put(l){try{localStorage.setItem('lnb_lessons',JSON.stringify(l));return true;}catch(e){return false;}}};
+const RUN={li:-1,at:0};
+function currentItem(){return{name:($('promptIn').value.trim()||'Untitled board').slice(0,80),prompt:$('promptIn').value,board:JSON.stringify(B.board)};}
+function paintLessonBar(){
+  const bar=$('lessonBar'),L=RUN.li>=0?lessons.all()[RUN.li]:null;
+  $('teacherRow').classList.toggle('lesson-on',!!(L&&L.items.length));
+  if(!L||!L.items.length){bar.hidden=true;RUN.li=-1;return;}
+  bar.hidden=false;bar.querySelector('.lname').textContent=L.name;bar.querySelector('.lpos').textContent=`${RUN.at+1} of ${L.items.length}`;
+  $('lessonPrev').disabled=RUN.at<=0;$('lessonNext').disabled=RUN.at>=L.items.length-1;
+}
+async function lessonGo(at){
+  const L=lessons.all()[RUN.li];if(!L)return;RUN.at=Math.max(0,Math.min(L.items.length-1,at));const it=L.items[RUN.at];
+  if(A.viewing)backToMine();snapshot();setBoard(parseBoard(it.board),true);$('promptIn').value=it.prompt||'';teacherChanged();paintLessonBar();
+  if(!A.lti&&A.code)await newQuestion(false);                // a live class: everyone gets it as a new question
+  else flash(`${L.name}: board ${RUN.at+1} of ${L.items.length}.`+(A.lti?'':' Start a class to send it.'));
+}
+/* next to "Put it on the board" in Import: put it on the board and add it to a lesson in one step */
+function lessonPicker(go){
+  const all=lessons.all(),sel=document.createElement('select');sel.style.cssText='margin:10px 0 0 8px;max-width:220px';
+  sel.add(new Option(all.length?'+ Add to a lesson…':'+ Add to a new lesson',''));all.forEach((L,i)=>sel.add(new Option(L.name,i)));if(all.length)sel.add(new Option('A new lesson','new'));
+  sel.addEventListener('change',()=>{if(sel.value==='')return;if(go.disabled){flash('Choose the measures first.');sel.value='';return;}let l=lessons.all(),i=sel.value==='new'||!l.length?-1:+sel.value;
+    go.click();
+    if(i<0){l.unshift({name:'Lesson '+(l.length+1),ts:Date.now(),items:[]});i=0;}
+    l[i].items.push(currentItem());lessons.put(l);flash(`Added to “${l[i].name}” (${l[i].items.length} board${l[i].items.length===1?'':'s'}). Library → Lessons to reorder or start it.`);});
+  if(!all.length){sel.innerHTML='';sel.add(new Option('+ Add to a lesson…',''));sel.add(new Option('A new lesson','new'));}
+  return sel;
+}
+function startLesson(i){RUN.li=i;RUN.at=0;closeModal();lessonGo(0);}
+function lessonsPane(body){
+  const all=lessons.all();
+  const intro=document.createElement('p');intro.className='status';intro.textContent='A lesson is a list of boards you step through in class with ◀ ▶. Each step sends the board to the class as a new question.';body.appendChild(intro);
+  const mk=document.createElement('div');mk.style.cssText='display:flex;gap:8px;margin:10px 0';
+  const nm=document.createElement('input');nm.type='text';nm.placeholder='New lesson name, e.g. Cadences day 2';nm.style.flex='1';nm.maxLength=60;
+  const add=document.createElement('button');add.type='button';add.className='btn btn-go';add.textContent='New lesson';
+  add.addEventListener('click',()=>{const l=lessons.all();l.unshift({name:nm.value.trim()||'Lesson '+(l.length+1),ts:Date.now(),items:[]});lessons.put(l.slice(0,30));openLibrary('lessons');});
+  mk.append(nm,add);body.appendChild(mk);
+  if(!all.length){const e=document.createElement('p');e.textContent='No lessons yet.';body.appendChild(e);return;}
+  const saved=lib.all();
+  all.forEach((L,i)=>{
+    const box=document.createElement('div');box.className='lesson';
+    const head=document.createElement('div');head.style.cssText='display:flex;gap:8px;align-items:center';
+    const t=document.createElement('b');t.style.flex='1';t.textContent=`${L.name} · ${L.items.length} board${L.items.length===1?'':'s'}`;
+    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Start';go.disabled=!L.items.length;go.addEventListener('click',()=>startLesson(i));
+    const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent='Delete';
+    del.addEventListener('click',()=>{if(del.dataset.sure){const l=lessons.all();l.splice(i,1);lessons.put(l);if(RUN.li===i)RUN.li=-1;paintLessonBar();openLibrary('lessons');}else{del.dataset.sure=1;del.textContent='Delete it?';}});
+    head.append(t,go,del);box.appendChild(head);
+    const ol=document.createElement('ol');
+    L.items.forEach((it,j)=>{const li=document.createElement('li');const sp=document.createElement('span');sp.textContent=it.name;li.appendChild(sp);
+      const btn=(txt,lab,f)=>{const b=document.createElement('button');b.type='button';b.className='ghost';b.textContent=txt;b.setAttribute('aria-label',lab);b.addEventListener('click',f);li.appendChild(b);};
+      const edit=f=>{const l=lessons.all();f(l[i].items);lessons.put(l);openLibrary('lessons');};
+      if(j>0)btn('↑','Move up',()=>edit(a=>a.splice(j-1,0,a.splice(j,1)[0])));
+      if(j<L.items.length-1)btn('↓','Move down',()=>edit(a=>a.splice(j+1,0,a.splice(j,1)[0])));
+      btn('Remove','Remove from the lesson',()=>edit(a=>a.splice(j,1)));
+      ol.appendChild(li);});
+    box.appendChild(ol);
+    const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    const cur=document.createElement('button');cur.type='button';cur.className='ghost';cur.textContent='+ The current board';
+    cur.addEventListener('click',()=>{if(A.viewing){flash('Go back to your own board first.');return;}const l=lessons.all();l[i].items.push(currentItem());if(!lessons.put(l))flash('This browser would not save the lesson.',true);openLibrary('lessons');});
+    row.appendChild(cur);
+    if(saved.length){const pick=document.createElement('select');pick.add(new Option('+ A saved board…',''));saved.forEach((it,k)=>pick.add(new Option(it.name,k)));
+      pick.addEventListener('change',()=>{if(pick.value==='')return;const it=saved[+pick.value],l=lessons.all();l[i].items.push({name:it.name,prompt:it.prompt||'',board:it.board});lessons.put(l);openLibrary('lessons');});
+      row.appendChild(pick);}
+    box.appendChild(row);body.appendChild(box);
+  });
+}
+function openLibrary(tab){
   const body=openModal('Library'),list=lib.all();
+  const tabs=document.createElement('div');tabs.className='libtabs';
+  [['boards','Saved boards'],['lessons','Lessons']].forEach(([k,t])=>{const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=t;
+    if((tab||'boards')===k){c.style.background='var(--ink)';c.style.color='#fff';}c.addEventListener('click',()=>openLibrary(k));tabs.appendChild(c);});
+  body.appendChild(tabs);
+  if(tab==='lessons'){lessonsPane(body);return;}
   const p=document.createElement('p');p.textContent='Boards you save here stay in this browser on this device, ready to load in any class.';body.appendChild(p);
   const save=document.createElement('button');save.type='button';save.className='btn btn-go';save.textContent='Save the current board';save.style.margin='14px 0';
   save.addEventListener('click',()=>{
@@ -3541,16 +3785,19 @@ function starButton(id){
 /* "Show the analysis": the expert numerals of an imported excerpt, kept with the board (b.analysis), put on or taken off */
 function paintAnalysisBtn(){
   const btn=$('btnAnalysis');if(!btn)return;const b=B.board;
-  btn.hidden=!(b&&b.analysis&&b.analysis.length&&A.role!=='student'&&!b.mine);
-  if(!btn.hidden)btn.textContent=b.labels.some(l=>l.an)?'Hide the analysis':'Show the analysis';
+  btn.hidden=!(b&&((b.analysis&&b.analysis.length)||b.nctTask)&&A.role!=='student'&&!b.mine);
+  if(!btn.hidden){const on=b.labels.some(l=>l.an);btn.textContent=on?'Hide analysis':'Analysis';btn.setAttribute('aria-pressed',String(on));}
 }
 function toggleAnalysis(){
-  const b=B.board;if(!b.analysis)return;snapshot();
-  if(b.labels.some(l=>l.an)){b.labels=b.labels.filter(l=>!l.an);}
+  const b=B.board;if(!b.analysis&&!b.nctTask)return;snapshot();
+  if(b.labels.some(l=>l.an)){b.labels=b.labels.filter(l=>!l.an);
+    if(b.model)Object.keys(b.notes.B).forEach(sl=>{if(b.notes.B[sl].an)delete b.notes.B[sl];});}
   else{const g=B.g;
-    b.analysis.forEach(([s,t])=>{const p=slotXY(g,s);let y=labelLineY(p.row);const x=+(p.x-7).toFixed(1);
+    if(b.model&&b.model.B&&!Object.keys(b.notes.B).length)Object.entries(b.model.B).forEach(([sl,c])=>{b.notes.B[sl]=Object.assign(JSON.parse(JSON.stringify(c)),{an:1});});
+    (b.analysis||[]).forEach(([s,t])=>{const p=slotXY(g,s);let y=labelLineY(p.row);const x=+(p.x-7).toFixed(1);
       if(b.twoLines||b.labels.some(l=>Math.abs(l.x-x)<6&&Math.abs(l.y-y)<12))y=+Math.min(p.row*g.rowH+g.rowH-4,y+30).toFixed(1);
-      b.labels.push({x,y,t,an:1,g:1});});}
+      b.labels.push({x,y,t,an:1,g:1});});
+    if(b.nctTask)detectNCTs(b).forEach(n=>{const p=slotXY(g,n.slot),x=+(p.x-7).toFixed(1);b.labels.push({x,y:nctY(p.row,x),t:n.type,an:1,g:1});});}
   redraw();changed();
   flash(b.labels.some(l=>l.an)?'The analysis is on the board. If students can see this board, they see it too.':'The analysis is off the board.');
 }
@@ -3663,7 +3910,7 @@ function openImport(){
     const paint=()=>{prev.textContent=transposeChanges(c,+keySel.value).map(b=>b.map(prettySym).join('  ')).join('  |  ');};
     keySel.addEventListener('change',paint);paint();
     detail.append(h,prev,f,note);
-    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';detail.appendChild(go);
+    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';detail.appendChild(go);detail.appendChild(lessonPicker(go));
     go.addEventListener('click',()=>{
       const t=+keySel.value,K=changesKey(c,t),bars=transposeChanges(c,t);
       const b=emptyBoard();Object.assign(b,{key:K.vex,meter:'4/4',measures:bars.length,staves:'grand',lock:true});if(task.value==='rootless')b.rootless=true;
@@ -3716,9 +3963,13 @@ function openImport(){
     [['','All music'],['Bach chorales','Bach chorales'],['Piano sonatas','Piano sonatas'],['Piano pieces','Piano pieces (Grieg, Schumann, Tchaikovsky, Debussy)'],['String quartets','String quartets'],['Trio sonatas','Corelli trio sonatas'],['Art songs','Art songs'],['Textbook examples','Textbook examples'],['Other','Other']].forEach(([v,t])=>coll.add(new Option(t,v)));
     [['','Major or minor'],['major','Major'],['minor','Minor']].forEach(([v,t])=>mode.add(new Option(t,v)));
     bar.append(q,coll,mode);
-    const count=document.createElement('div');count.className='status';count.style.margin='8px 0 4px';
+    const count=document.createElement('div');count.className='status';count.style.cssText='flex:1';
+    const crow=document.createElement('div');crow.style.cssText='display:flex;align-items:center;gap:8px;margin:8px 0 4px';
+    const wsBtn=document.createElement('button');wsBtn.type='button';wsBtn.className='ghost';wsBtn.textContent='Make a worksheet';wsBtn.title='A printable PDF of excerpts from this list, with an answer key';
+    crow.append(count,wsBtn);let cur=[];
+    wsBtn.addEventListener('click',()=>showWorksheet(cur,st.topic==='__ap'?'AP review':st.topic==='__mine'?'Review':st.topic||'Harmony review'));
     const list=document.createElement('div');list.style.cssText='max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px';
-    pane.append(chips,bar,count,list);list.textContent='Loading the excerpts…';
+    pane.append(chips,bar,crow,list);list.textContent='Loading the excerpts…';
     let all;try{all=await loadExcerpts();}catch(e){list.textContent=e.message;return;}
     const chip=(label,val)=>{const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=label;
       c.addEventListener('click',()=>{st.topic=st.topic===val?'':val;draw();});c.dataset.v=val;chips.appendChild(c);};
@@ -3738,6 +3989,7 @@ function openImport(){
       if(st.topic==='__mine'){
         const byId=new Map(all.map(e=>['x:'+e.id,e])),sv=MINE.get('saved').filter(id=>byId.has(id)),rc=MINE.get('recent').filter(id=>byId.has(id)&&!sv.includes(id));
         const head=t=>{const h=document.createElement('div');h.className='status aphead';h.style.cssText='padding:10px 12px 2px;font-weight:700;color:var(--ink)';h.textContent=t;list.appendChild(h);};
+        cur=[...sv,...rc].map(id=>[byId.get(id),null]);
         if(sv.length){head('Saved');sv.forEach(id=>row(byId.get(id)));}
         if(rc.length){head('Recently used');rc.forEach(id=>row(byId.get(id)));}
         count.textContent=sv.length||rc.length?'Saved and recent excerpts are kept in this browser.':'';
@@ -3746,11 +3998,11 @@ function openImport(){
       }
       if(st.topic==='__ap'){
         const groups={};all.forEach(e=>(e.ap||[]).forEach(([i,name,task])=>{(groups[i]=groups[i]||{name,items:[]}).items.push([e,task]);}));
-        let n=0;Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(i=>{const G=groups[i];
+        let n=0;cur=[];Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(i=>{const G=groups[i];
           const its=G.items.filter(([e])=>(!coll.value||(coll.value==='Other'?!MAIN.includes(e.coll):e.coll===coll.value))&&(!mode.value||e.mode===mode.value)&&(!s||(e.comp+' '+e.title).toLowerCase().includes(s)));
           if(!its.length)return;
           const h=document.createElement('div');h.className='status aphead';h.style.cssText='padding:10px 12px 2px;font-weight:700;color:var(--ink)';h.textContent=G.name;list.appendChild(h);
-          its.forEach(([e,task])=>{n++;row(e,task,{label:'Students write the numerals',B:'Realize from the bass',SB:'Add alto and tenor',show:'Look and listen'}[task]);});});
+          its.forEach(([e,task])=>{n++;cur.push([e,task]);row(e,task,{label:'Students write the numerals',B:'Realize from the bass',SB:'Add alto and tenor',show:'Look and listen'}[task]);});});
         count.textContent=`${n} hand-picked excerpts, in teaching order: short, in easy keys, with a suggested task for each`;
         if(!n)list.textContent='Nothing matches.';return;
       }
@@ -3759,11 +4011,38 @@ function openImport(){
         &&(!s||(e.comp+' '+e.title+' '+e.coll).toLowerCase().includes(s)||e.lab.some(l=>norm(l[1])===sn)));
       count.textContent=hits.length?`${hits.length} excerpt${hits.length>1?'s':''}`+(hits.length>150?' · showing the first 150':''):'';
       if(!hits.length){list.textContent='Nothing matches. Try another topic or “All music”.';return;}
-      hits.slice(0,150).forEach(e=>row(e));
+      cur=hits.map(e=>[e,null]);hits.slice(0,150).forEach(e=>row(e));
     };
     const cr=document.createElement('div');cr.className='status';cr.style.cssText='margin-top:6px;font-size:.72rem';
     cr.textContent='Analyses: When in Rome corpus (Gotham et al.), CC BY-SA 4.0, and DCML (Grieg, Schumann, Tchaikovsky, Debussy, Corelli), CC BY-NC-SA 4.0.';pane.appendChild(cr);
     q.addEventListener('input',draw);coll.addEventListener('change',draw);mode.addEventListener('change',draw);draw();
+  }
+  function showWorksheet(items,title){
+    detail.innerHTML='';
+    const h=document.createElement('h3');h.style.cssText='margin:16px 0 4px;font-size:1rem';h.textContent='Worksheet from this list';
+    const f=document.createElement('div');f.className='rubform impform';f.style.marginTop='8px';
+    const add=(label,el)=>{const l=document.createElement('label');l.textContent=label;f.append(l,el);};
+    const tIn=document.createElement('input');tIn.type='text';tIn.value=title;tIn.maxLength=80;
+    const nSel=document.createElement('select');[4,6,8,10,12].forEach(n=>nSel.add(new Option(n+' excerpts',n)));nSel.value='6';
+    const task=document.createElement('select');
+    if(items.some(x=>x[1]))task.add(new Option('Each excerpt’s suggested task','auto'));
+    [['label','Write the Roman numerals'],['B','Realize from the bass (four voices)'],['SB','Add alto and tenor'],['FB','Figured bass'],['NCT','Label the non-chord tones'],['MB','Bass line under the melody']].forEach(([v,t])=>task.add(new Option(t,v)));
+    const order=document.createElement('select');[['top','From the top of the list'],['mix','A random mix']].forEach(([v,t])=>order.add(new Option(t,v)));
+    const keyC=document.createElement('label');keyC.className='chk';keyC.innerHTML='<input type="checkbox" checked> Answer key on the last pages';
+    add('Title',tIn);add('How many',nSel);add('Task',task);add('Which ones',order);
+    const note=document.createElement('p');note.className='status';note.style.marginTop='8px';
+    const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Make the PDF';go.style.marginTop='10px';
+    const pick=()=>{let pool=items.filter(([e,t])=>{const v=task.value==='auto'?(t||'label'):task.value;return WS_OK[v]&&WS_OK[v](e);});
+      if(order.value==='mix')pool=pool.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+      return pool.slice(0,+nSel.value).map(([e,t])=>[e,task.value==='auto'?(t||'label'):task.value]);};
+    const say=()=>{const n=pick().length;note.textContent=n?`${n} excerpt${n>1?'s':''} from the list you have open, about ${Math.ceil(n/3)} page${n>3?'s':''}, plus the key.`:'Nothing in this list fits that task. Try another task or list.';go.disabled=!n;};
+    [nSel,task,order].forEach(x=>x.addEventListener('change',say));say();
+    go.addEventListener('click',async()=>{go.disabled=true;go.textContent='Making the PDF…';
+      try{await makeWorksheet(pick(),{title:tIn.value.trim(),key:keyC.querySelector('input').checked});flash('Worksheet saved.');}
+      catch(err){flash(err.message||'The worksheet could not be made on this device.',true);}
+      go.disabled=false;go.textContent='Make the PDF';});
+    detail.append(h,f,keyC,note,go);
+    detail.scrollIntoView({block:'nearest'});
   }
   function showExcerpt(e,pre){
     detail.innerHTML='';
@@ -3779,6 +4058,9 @@ function openImport(){
     const f=document.createElement('div');f.className='rubform impform';f.style.marginTop='10px';
     const sel=document.createElement('select');
     if(e.fb)[['FB','Bass and figures: students realize in four parts and write the numerals'],['FBS','Soprano, bass and figures: students add alto and tenor']].forEach(([v,t])=>sel.add(new Option(t,v)));
+    if(e.four){const tb=parseBoard(Object.assign({ink:[],labels:[]},JSON.parse(JSON.stringify(e.board))));
+      if(detectNCTs(tb).length)sel.add(new Option('All four voices: students label the non-chord tones and the Roman numerals','NCT'));
+      sel.add(new Option('Soprano only: students write a bass line and Roman numerals (FRQ 7)','MB'));}
     (e.four?[['label','All four voices: students write the Roman numerals'],['B','Bass and numerals: students write the upper voices'],['SB','Soprano, bass and numerals: students add alto and tenor'],['show','All four voices with the numerals: for looking at together']]
       :[['label','The music: students write the Roman numerals'],['show','The music with the numerals: for looking at together']]).forEach(([v,t])=>sel.add(new Option(t,v)));
     if(pre&&[...sel.options].some(o=>o.value===pre))sel.value=pre;
@@ -3789,27 +4071,32 @@ function openImport(){
       SB:'The numerals are shown and locked. Students fill in alto and tenor, and their chords are checked against the numerals.',
       show:'Students see the music and the analysis. Nothing to write; good for discussion or a warm-up.',
       FB:"The figures are shown and locked; an unfigured bass note is a root-position triad. Students write soprano, alto and tenor, and their chords are checked against the figures. Their Roman numerals go on a second line and are checked against their own notes.",
-      FBS:'The figures and Bach’s soprano are shown and locked. Students fill in alto and tenor, checked against the figures.'}[sel.value]+
-      (sel.value!=='show'?' After they answer, “Show the analysis” puts the expert numerals on the board.':'')+
+      FBS:'The figures and Bach’s soprano are shown and locked. Students fill in alto and tenor, checked against the figures.',
+      NCT:'Students write P, N, S, APP, ET, ANT or RET above each non-chord tone (tap near the note, type, Enter), plus a numeral under each chord. Wrong and missing labels both count.',
+      MB:'Only the melody is shown. Students write a bass line and a Roman numeral under every bass note. Numerals are checked against the bass and the melody note, and the outer voices against the part-writing rules.'}[sel.value]+
+      (sel.value!=='show'?' After they answer, the Analysis button puts the expert answer on the board.':'')+
       (e.four?'':' Parts are combined onto two staves.');};
     sel.addEventListener('change',say);say();detail.appendChild(note);
     const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';
-    detail.appendChild(go);
+    detail.appendChild(go);detail.appendChild(lessonPicker(go));
     go.addEventListener('click',()=>{
       const v=sel.value,b=parseBoard(Object.assign({ink:[],labels:[]},JSON.parse(JSON.stringify(e.board))));b.lock=true;
       if(v==='FB'||v==='FBS')b.twoLines=true;
+      if(v==='NCT')b.nctTask=true;
+      if(v==='MB'){b.melBass=true;b.model={B:b.notes.B};['A','T','B'].forEach(k=>b.notes[k]={});}
       if(['B','SB','FB','FBS'].includes(v))['S','A','T'].forEach(k=>{if(!((v==='SB'||v==='FBS')&&k==='S'))b.notes[k]={};});
       if(v!=='show')b.analysis=e.lab;                          // kept for "Show the analysis"; students' copies leave it out
       if(A.viewing)backToMine();snapshot();setBoard(b,true);
       const g=geometry(b),at=(s,t)=>{const p=slotXY(g,s);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};};
       if(v==='FB'||v==='FBS'){b.labels=e.fb.filter(x=>x[1]).map(([s,t])=>at(s,t));redraw();}
-      else if(v!=='label'){b.labels=e.lab.map(([s,t])=>at(s,t));redraw();}
+      else if(!['label','NCT','MB'].includes(v)){b.labels=e.lab.map(([s,t])=>at(s,t));redraw();}
       const task={label:'Write a Roman numeral under each chord.',B:'Realize the Roman numerals: write the soprano, alto and tenor above the bass.',SB:'Realize the Roman numerals: add the alto and tenor.',show:'',
-        FB:'Realize the figured bass in four parts, then write a Roman numeral under each chord.',FBS:'Realize the figured bass: add the alto and tenor.'}[v];
+        FB:'Realize the figured bass in four parts, then write a Roman numeral under each chord.',NCT:'Label every non-chord tone (P, N, S, APP, ET, ANT, RET) above the note, and write a Roman numeral under each chord.',
+        MB:'Write a bass line for this melody and a Roman numeral under every bass note. End with a cadence.',FBS:'Realize the figured bass: add the alto and tenor.'}[v];
       rememberUse('x:'+e.id);
       $('promptIn').value=(`${e.comp==='Bach'?'Bach':e.comp}, ${e.title}, mm. ${e.m[0]}–${e.m[1]}. `+task).slice(0,300);
       teacherChanged();closeModal();
-      flash('Imported. Notes'+(v==='label'?'':v.startsWith('FB')?' and figures':' and numerals')+' are locked for students. Press Send to class when you are ready.');
+      flash('Imported. Notes'+(['label','NCT','MB'].includes(v)?'':v.startsWith('FB')?' and figures':' and numerals')+' are locked for students. Press Send to class when you are ready.');
     });
   }
 
@@ -3893,7 +4180,7 @@ function openImport(){
       showSel.addEventListener('change',()=>{rnChk.parentNode&&(rnChk.disabled=showSel.value!=='all');});}
     detail.append(f,note);
     const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='14px';
-    detail.appendChild(go);paint();
+    detail.appendChild(go);detail.appendChild(lessonPicker(go));paint();
     if(sc.warn&&sc.warn.length){const w=document.createElement('p');w.className='status';w.textContent=sc.warn.join(' ');detail.appendChild(w);}
     go.addEventListener('click',()=>{
       let res;try{res=scoreToBoard(sc,rng,showSel.value);}catch(e){flash(e.message,true);return;}
@@ -3923,7 +4210,7 @@ function openJoin(){
 /* A student's copy of the teacher's board. Locked: everything on it is marked as given.
    Dictation: the teacher's notes are left out (the student hears them with "Hear it"). */
 function studentCopy(json){
-  const b=json?parseBoard(json):emptyBoard();b.mine=true;delete b.analysis;
+  const b=json?parseBoard(json):emptyBoard();b.mine=true;delete b.analysis;delete b.model;
   if(b.hideNotes)b.notes=emptyNotes();
   if(b.lock){
     LAYER_KEYS.forEach(k=>Object.keys(b.notes[k]).forEach(sl=>{const ch=b.notes[k][sl];if(ch.rest)ch.g=1;(ch.ps||[]).forEach(p=>{p[2]=1;});}));
@@ -4103,6 +4390,7 @@ $('pickupSel').addEventListener('change',e=>{
   redraw();changed();
   flash(pk?'The first measure is now a pickup'+(gone?'; notes that were before it were removed (Undo brings them back).':'.'):'No pickup: the first measure is a full measure again.');
 });
+$('nctChk').addEventListener('change',e=>{snapshot();B.board.nctTask=e.target.checked;redraw();changed();flash(e.target.checked?'Students label the non-chord tones: P, N, S, APP, ET, ANT or RET above the note. Missing ones count.':'Non-chord tone labels are no longer required.');});
 $('numbersChk').addEventListener('change',e=>{snapshot();B.board.numbers=e.target.checked;redraw();changed();});
 $('lockChk').addEventListener('change',e=>{B.board.lock=e.target.checked;changed();});
 $('hideChk').addEventListener('change',e=>{B.board.hideNotes=e.target.checked;changed();if(e.target.checked)flash('Dictation is on. After you send, students hear these notes with “Hear it” but do not see them.');});
@@ -4146,7 +4434,8 @@ function updatePills(){
   const fl=f.practice?'work':f.showFlags?'ret':'off';setR('pflags',fl);
   pv('pillFlags',{off:'Off',work:'While they work',ret:'On returned work'}[fl]);
   const rv=f.revisions!==false?'on':'off';setR('prev',rv);pv('pillRev',rv==='on'?'On':'Off');
-  pv('pillExtras',[f.save?'Saving on':'',$('apChk').checked?'Check on':''].filter(Boolean).join(' · ')||'Off');
+  pv('pillExtras',[f.save?'Saving on':'',$('apChk').checked?'Check on':'',b.nctTask?'NCTs':''].filter(Boolean).join(' · ')||'Off');
+  if($('nctChk'))$('nctChk').checked=!!b.nctTask;
   const m=MODES.find(x=>Object.keys(x.f).every(key=>(key==='revisions'?f.revisions!==false:!!f[key])===x.f[key]));
   setR('pmode',m?m.id:'');pv('pillMode',m?m.name:'Custom');
 }
@@ -4178,7 +4467,9 @@ document.querySelectorAll('input[name=pmode]').forEach(r=>r.addEventListener('ch
 }));
 $('settingsRow').addEventListener('change',()=>setTimeout(updatePills,0));
 $('btnOptions').addEventListener('click',()=>{const open=$('optRows').classList.toggle('shut');$('btnOptions').setAttribute('aria-expanded',!open);});
-$('btnAnalysis').addEventListener('click',toggleAnalysis);$('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
+$('btnAnalysis').addEventListener('click',toggleAnalysis);$('btnLibrary').addEventListener('click',()=>openLibrary());
+$('lessonPrev').addEventListener('click',()=>lessonGo(RUN.at-1));$('lessonNext').addEventListener('click',()=>lessonGo(RUN.at+1));
+$('lessonEnd').addEventListener('click',()=>{RUN.li=-1;paintLessonBar();flash('The lesson is over. The board stays as it is.');});$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
 $('allowSaveChk').addEventListener('change',e=>pushFlags({save:e.target.checked}));
 $('apChk').checked=AP.on;
 $('apChk').addEventListener('change',e=>{                             // the part-writing check, on or off
