@@ -246,7 +246,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 15 · AP picks 2</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 17 · pickups</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -356,6 +356,7 @@ body.lti .no-lti{display:none!important}
       <button type="button" class="ghost" id="btnOptions" aria-expanded="true">Options</button>
       <button type="button" class="ghost" id="btnLibrary">Library</button>
       <button type="button" class="ghost" id="btnImport" title="Put a Bach chorale or a MusicXML file on the board">Import score</button>
+      <button type="button" class="ghost" id="btnAnalysis" hidden title="Put the expert Roman numeral analysis of this excerpt on the board, for going over answers">Show the analysis</button>
       <button type="button" class="ghost no-lti" id="btnPresent" title="Hide the controls and enlarge the board for the projector">Present</button>
       <button type="button" class="ghost no-lti" id="btnNewQ" title="Start a new question: every student goes back to “Working” and gets a fresh board">New question</button>
       <label class="chk no-lti"><input type="checkbox" id="autoSend"> Send as I write</label>
@@ -383,7 +384,7 @@ body.lti .no-lti{display:none!important}
           <button type="button" id="measLess" aria-label="One measure fewer">−</button>
           <span><b id="measCount">4</b> measures</span>
           <button type="button" id="measMore" aria-label="One measure more">+</button>
-        </span></div>
+        </span><select id="pickupSel" aria-label="Pickup measure"></select></div>
             <div class="prow"><button type="button" class="ghost" id="btnInsMeas" title="Add an empty measure before the measure with the selected note or marker">Insert measure</button><button type="button" class="ghost" id="btnDelMeas" title="Delete the measure with the selected note or marker">Delete measure</button></div>
             <div class="prow"><label class="chk"><input type="checkbox" id="meterChk" checked> Time signature</label><label class="chk"><input type="checkbox" id="numbersChk" checked> Measure numbers</label></div>
           </div>
@@ -607,10 +608,39 @@ function svgEl(tag,attrs){const e=document.createElementNS(SVGNS,tag);for(const 
 function geometry(board){
   const n=board.measures,bar=METERS[board.meter],beat=BEATS[board.meter],grand=board.staves==='grand';
   const rows=n>4?2:1,perRow=Math.ceil(n/rows),extra=78+13*Math.abs(keyOf(board).n),mw=(W-24-extra)/perRow;
-  const rowH=grand?300:190;
-  return{n,bar,beat,beam:BEAM_UNIT(board.meter),grand,rows,perRow,extra,mw,rowH,sw:(mw-22)/bar,A:12+extra+32,H:rows*rowH+20,T0:[],B0:[]};   // each measure starts 32 units after its barline
+  const rowH=(grand?300:190)+(board.twoLines?36:0);     // figured bass: figures, then the numerals on a second line
+  // a pickup (anacrusis): measure 1 is a short measure holding only its last pk ticks, drawn narrower; the other
+  // measures of that row share the room left. Slots keep their places (measure m is slots m*bar … m*bar+bar-1).
+  const pk=pickupOf(board),mLen=[],mOff=[],mS=[],mW=[],rsw=[];
+  for(let r=0;r<rows;r++){
+    const ms=[];for(let m=r*perRow;m<Math.min(n,(r+1)*perRow);m++)ms.push(m);
+    const L=ms.map(m=>m===0&&pk?pk:bar),sum=L.reduce((a,c)=>a+c,0);
+    const sw=pk&&r===0?(perRow*mw-22*ms.length)/Math.max(sum+bar*(perRow-ms.length),1):(mw-22)/bar;rsw[r]=sw;
+    let x=0;ms.forEach((m,i)=>{mLen[m]=L[i];mOff[m]=bar-L[i];mS[m]=x;mW[m]=22+L[i]*sw;x+=mW[m];});
+  }
+  return{n,bar,beat,beam:BEAM_UNIT(board.meter),grand,rows,perRow,extra,mw,rowH,sw:(mw-22)/bar,rsw,pk,mLen,mOff,mS,mW,
+    A:12+extra+32,H:rows*rowH+20,T0:[],B0:[]};   // each measure starts 32 units after its barline
 }
-function slotXY(g,slot){const m=Math.floor(slot/g.bar);return{row:Math.floor(m/g.perRow),x:g.A+(m%g.perRow)*g.mw+(slot%g.bar)*g.sw};}
+/* "m. 3, beat 2" as the board numbers it (with a pickup, the first full measure is 1 and the pickup is "the pickup") */
+function measureName(g,sl){const m=Math.floor(sl/g.bar),bt=`beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+  return g.pk&&m===0?`the pickup, ${bt}`:`m. ${g.pk?m:m+1}, ${bt}`;}
+/* the Pickup menu: none, an eighth, or whole beats short of a full measure */
+function paintPickupSel(){
+  const sel=$('pickupSel');if(!sel||!B.board)return;const b=B.board,bar=METERS[b.meter],beat=BEATS[b.meter],cur=pickupOf(b);
+  const opts=[[0,'No pickup']];if(beat!==6)opts.push([6,'Pickup: an eighth']);
+  for(let t=beat;t<bar;t+=beat){const k=t/beat;opts.push([t,`Pickup: ${beat===18?(k===1?'a dotted quarter':k+' dotted quarters'):beat===36?'a dotted half':beat===24?(k===1?'a half note':k+' half notes'):(k===1?'1 beat':k+' beats')}`]);}
+  if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,`Pickup: ${cur/3} sixteenths`]);
+  const want=opts.map(o=>o.join(':')).join('|');
+  if(sel.dataset.v!==want){sel.innerHTML='';opts.forEach(([v,t])=>sel.add(new Option(t,v)));sel.dataset.v=want;}
+  sel.value=String(cur);
+}
+/* the pickup length of a board in ticks (0: none). Only a part of a measure, on the eighth grid */
+function pickupOf(board){const bar=METERS[board.meter],p=+board.pickup||0;return p>0&&p<bar&&board.measures>1?p:0;}
+function slotXY(g,slot){const m=Math.max(0,Math.min(g.n-1,Math.floor(slot/g.bar))),row=Math.floor(m/g.perRow);
+  return{row,x:g.A+g.mS[m]+((slot-m*g.bar)-g.mOff[m])*g.rsw[row]};}
+/* the measure under x in a row (by where each measure begins) */
+function measureAtX(g,row,x){let m=row*g.perRow;const last=Math.min(g.n,(row+1)*g.perRow)-1;
+  while(m<last&&x-g.A+g.rsw[row]*3>=g.mS[m+1])m++;return m;}
 /* Rests that fill the empty time in a measure, like Sibelius: drawn in grey, never stored, so a note
    on the "and" of a beat shows the eighth rest before it. Only measures that already have something
    in that staff or voice get them. Rests break at the beat; a half rest only on beat 1 or 3 of a 4/4
@@ -620,7 +650,7 @@ function impliedRests(board,g){
   LAYER_KEYS.forEach(lk=>{
     const L=board.notes[lk],fill=out[lk]={};
     for(let m=0;m<g.n;m++){
-      const m0=m*g.bar,m1=m0+g.bar,iv=[];
+      const m0=m*g.bar+g.mOff[m],m1=m*g.bar+g.bar,iv=[];
       Object.keys(L).forEach(k=>{const s0=+k,o=L[k];if(!sounding(o)||s0<m0||s0>=m1)return;iv.push([s0,Math.min(m1,s0+chLen(o))]);});
       if(!iv.length)continue;
       iv.sort((a,c)=>a[0]-c[0]);
@@ -661,13 +691,13 @@ function drawNotation(host,board){
   const ctx=r.getContext(),drawn={},auto=impliedRests(board,g);   // drawn['S:12'] = the note object at layer S, slot 12
   for(let m=0;m<g.n;m++){
     const row=Math.floor(m/g.perRow),col=m%g.perRow,y=row*g.rowH+30;
-    const x=12+(col?g.extra+col*g.mw:0),w=g.mw+(col?0:g.extra);
+    const x=12+(col?g.extra+g.mS[m]:0),w=g.mW[m]+(col?0:g.extra);
     const defs=g.grand?[['treble',0,y],['bass',1,y+125]]:[[board.staves,board.staves==='bass'?1:0,y]];
     const staves=defs.map(([clef,si,sy],i)=>{
       const st=new VF.Stave(x,sy,w);
       if(col===0){st.addClef(clef).addKeySignature(key.vex);if(row===0&&board.showMeter!==false)st.addTimeSignature(board.meter);}
       if(m===g.n-1)st.setEndBarType(VF.Barline.type.END);
-      if(i===0&&board.numbers!==false)st.setMeasure(m+1);
+      if(i===0&&board.numbers!==false&&!(g.pk&&m===0))st.setMeasure(g.pk?m:m+1);   // a pickup is not numbered
       st.setContext(ctx).draw();return st;
     });
     if(g.grand){
@@ -684,7 +714,7 @@ function drawNotation(host,board){
         // eighths and sixteenths that follow one another inside a beat are beamed together
         const endRun=()=>{if(run.length>1)beams.push(new VF.Beam(run,!LAYERS[lk].stem));run=[];runEnd=-1;};
         const endTrip=()=>{if(trip.length)tuplets.push(new VF.Tuplet(trip,{num_notes:3,notes_occupied:2,ratioed:false,location:LAYERS[lk].stem===-1?-1:1}));trip=[];};
-        for(let sl=0;sl<g.bar;sl++){
+        for(let sl=g.mOff[m];sl<g.bar;sl++){
           if(sl%g.beam===0)endRun();if(sl%g.beat===0)endTrip();
           const slot=m*g.bar+sl,ch=sounding(board.notes[lk][slot])?board.notes[lk][slot]:auto[lk][slot];
           if(!ch||(!ch.rest&&(!ch.ps||!ch.ps.length)))continue;
@@ -912,7 +942,7 @@ function checkVoices(board){
   VK.forEach(v=>by[v]=soundEvents(board,[v]));
   if(VK.filter(v=>by[v].length).length<2)return null;
   const at=(v,slot)=>{let hit;by[v].forEach(e=>{if(e.slot<=slot&&slot<e.slot+e.len&&(!hit||e.slot>hit.slot))hit=e;});return hit;};   // the newest note sounding at this moment
-  const loc=slot=>`m. ${Math.floor(slot/g.bar)+1}, beat ${Math.floor((slot%g.bar)/g.beat)+1}`;
+  const loc=slot=>measureName(g,slot);
   const slots=[...new Set([].concat(...VK.map(v=>by[v].map(e=>e.slot))))].sort((a,b)=>a-b);
   // each moment: the four sounding notes (as MIDI numbers, with the written pitch alongside)
   const M=slots.map(slot=>{const un={},dia={},ev={};VK.forEach(v=>{const e=at(v,slot);un[v]=e?e.midi:null;dia[v]=e?e.d:null;ev[v]=e||null;});return{slot,un,dia,ev,full:VK.every(v=>un[v]!=null)};});
@@ -1242,7 +1272,7 @@ function labelChecks(board,qBoard,R){
   const isGiven=l=>own||!!l.g||given.some(x=>x.t===l.t&&Math.abs(x.x-l.x)<1.5&&Math.abs(x.y-l.y)<1.5);
   const labels=(board.labels||[]).filter(l=>!l.m);
   const K=keyInfo(board,labels.map(l=>l.t));
-  const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+  const where=sl=>measureName(g,sl);
   const momentFor=l=>{let best=null;moments.forEach(m=>{const q=slotXY(g,m.slot);if(q.row!==Math.floor(l.y/g.rowH))return;const off=Math.abs(q.x-7-l.x);if(off<=24&&(!best||off<best.off))best={m,off};});return best&&best.m;};
   // A non-chord tone on the beat (suspension, appoggiatura, accented passing tone) is fine if the chord is
   // right once it resolves: later moments over the same held bass note, before the next label, also count.
@@ -1335,9 +1365,9 @@ function playEvents(ev){
   if(!ev.length)return false;
   const ctx=getCtx();try{if(ctx.state==='suspended')ctx.resume();}catch(e){}
   playBus=ctx.createGain();playBus.gain.value=0.9;playBus.connect(ctx.destination);
-  const u=60/(+$('tempoSel').value||72)/12,t0=ctx.currentTime+0.12;let end=0;
+  const u=60/(+$('tempoSel').value||72)/12,first=Math.min(...ev.map(e=>e.slot)),t0=ctx.currentTime+0.12-first*u;let end=first;
   ev.forEach(e=>{playNote(e.midi,t0+e.slot*u,e.len*u*0.97);end=Math.max(end,e.slot+e.len);});
-  playTimer=setTimeout(stopPlay,(0.12+end*u+0.6)*1000);
+  playTimer=setTimeout(stopPlay,(0.12+(end-first)*u+0.6)*1000);
   return true;
 }
 /* which layers the "Hear" menu lets through (null = everything) */
@@ -1387,7 +1417,7 @@ function redraw(){
   B.g=drawNotation(B.nHost,B.board);B.inkSvg.setAttribute('viewBox',`0 0 ${W} ${B.g.H}`);drawInk(B.inkSvg,B.board);
   $('keySel').value=B.board.key;$('stavesSel').value=B.board.staves;$('meterSel').value=B.board.meter;$('measCount').textContent=B.board.measures;
   $('numbersChk').checked=B.board.numbers!==false;$('meterChk').checked=B.board.showMeter!==false;$('lockChk').checked=!!B.board.lock;$('hideChk').checked=!!B.board.hideNotes;
-  paintSel();paintCaret();paintDock();showIssues();updatePills();
+  paintSel();paintCaret();paintDock();showIssues();updatePills();paintAnalysisBtn();
 }
 function setBoard(b,keepHistory){closeEditor();dropInk();B.board=b;setSel([]);B.labSel=null;B.labDrag=null;B.cursor=0;if(!keepHistory)B.history=[];redraw();}
 function snapshot(){B.history.push(JSON.stringify(B.board));if(B.history.length>60)B.history.shift();}
@@ -1408,9 +1438,10 @@ function targetLayer(si){
 function spot(p,snap){
   const g=B.g,b=B.board;
   const row=Math.max(0,Math.min(g.rows-1,Math.floor(p.y/g.rowH)));
-  const col=Math.max(0,Math.min(g.perRow-1,Math.floor((p.x-g.A+g.sw*3)/g.mw))),m=row*g.perRow+col;
-  if(m>=g.n||p.x<g.A-g.sw*6)return null;
-  const slot=m*g.bar+Math.max(0,Math.min(g.bar-Math.min(snap,g.bar),Math.round((p.x-g.A-col*g.mw)/g.sw/snap)*snap));
+  const sw=g.rsw[row],m=measureAtX(g,row,p.x);
+  if(m>=g.n||p.x<g.A-sw*6)return null;
+  const lo=Math.ceil(g.mOff[m]/snap)*snap;
+  const slot=m*g.bar+Math.max(Math.min(lo,g.bar-Math.min(snap,g.bar)),Math.min(g.bar-Math.min(snap,g.bar),Math.round((g.mOff[m]+(p.x-g.A-g.mS[m])/sw)/snap)*snap));
   const si=!g.grand?(b.staves==='bass'?1:0):(p.y<(g.T0[row]+40+g.B0[row])/2?0:1);
   return{row,slot,si};
 }
@@ -1535,7 +1566,7 @@ function fitProblem(lk,slot,ch,ignore){
    beat, dotted quarters on the beat in 6/8, wholes on the barline. */
 function flexSlot(L,c,p,original){
   const g=B.g,layer=B.board.notes[L.sk],len=chLen(c),end=g.n*g.bar,s1=spot(p,1);if(!s1)return null;
-  const m=Math.floor(s1.slot/g.bar),col=m%g.perRow,raw=m*g.bar+(p.x-g.A-col*g.mw)/g.sw;
+  const m=Math.floor(s1.slot/g.bar),raw=m*g.bar+g.mOff[m]+(p.x-g.A-g.mS[m])/g.rsw[s1.row];
   const six=g.beat===18,step=c.dur==='w'?g.bar:isTrip(c)?4:c.dur==='s'?3:6;
   const pref=c.dur==='w'?g.bar:isTrip(c)?4:c.dur==='s'?3:c.dur==='e'?6:six?(len>=18?18:6):12;
   const win=Math.max(12,len/2);let best=null;
@@ -1955,7 +1986,9 @@ function openEditor(p){
   if(!old){
     const row=Math.max(0,Math.min(g.rows-1,Math.floor(p.y/g.rowH)));let best=null;
     LAYER_KEYS.forEach(lk=>Object.keys(b.notes[lk]).forEach(sl=>{const q=slotXY(g,+sl);if(q.row!==row||+sl>=g.n*g.bar)return;const off=Math.abs(q.x-7-p.x);if(off<=18&&(!best||off<best.off))best={x:q.x-7,off};}));
-    if(best){at.x=+best.x.toFixed(1);at.y=labelLineY(row);}
+    if(best){at.x=+best.x.toFixed(1);at.y=labelLineY(row);
+      // something already sits there (the given figures): the new label takes a second line, as numerals do under figures
+      if(b.twoLines||b.labels.some(l=>Math.abs(l.x-at.x)<6&&Math.abs(l.y-at.y)<12))at.y=+Math.min(row*g.rowH+g.rowH-4,at.y+30).toFixed(1);}
   }
   const inp=document.createElement('input');inp.type='text';inp.className='labelEdit';inp.maxLength=40;inp.value=old?old.t:'';
   inp.setAttribute('aria-label','Label: Roman numeral or figures');inp.placeholder='V65';inp.autocomplete='off';inp.spellcheck=false;
@@ -2623,7 +2656,7 @@ function rubricScore(board,q){
   const g=geometry(board),M=iss.M,given=givenSlots(tb);
   // the beats your board gives notes on, plus every other beat where the student wrote all four voices
   const chords=[...new Set(given.concat(M.filter(m=>m.full&&m.ev.B&&m.ev.B.slot===m.slot).map(m=>m.slot)))].filter(sl=>sl<g.n*g.bar).sort((a,b)=>a-b);   // a new chord is a new bass note
-  const where=sl=>`m. ${Math.floor(sl/g.bar)+1}, beat ${Math.floor((sl%g.bar)/g.beat)+1}`;
+  const where=sl=>measureName(g,sl);
   const chordNotes=sl=>{const m=M.find(x=>x.slot===sl);return m?VK.filter(v=>m.ev[v]).map(v=>({v,slot:m.ev[v].slot,d:m.ev[v].d})):[];};
   const union=list=>{const seen=new Set();return[].concat(...list.map(x=>x.notes||[])).filter(n=>{const k=n.v+':'+n.slot;if(seen.has(k))return false;seen.add(k);return true;});};
   let raw=0,max=0;
@@ -3421,7 +3454,11 @@ function scoreToBoard(sc,r,show){
   if(!METERS[meter])throw new Error(`The board can't show ${sc.meter} time yet.`);
   const ml=METERS[meter],K=KEYS.find(k=>k.n===sc.fifths)||KEYS[0],warn=new Set();
   const b=emptyBoard();Object.assign(b,{key:K.vex,meter,measures:r.b-r.a+1,staves:'grand',lock:true});
-  const shift=m=>sc.measures[m]&&sc.measures[m].pickup?ml-sc.measures[m].len:0;
+  // a pickup measure, or the short piece of a measure after a repeat sign (4a) when the excerpt starts there: its notes sit at the end
+  const shift=m=>sc.measures[m]&&(sc.measures[m].pickup||(m===r.a&&m>0&&r.aOff<0.01&&sc.measures[m].len<ml-0.01))?ml-sc.measures[m].len:0;
+  // starting on a pickup, or partway into a measure (a phrase that begins on beat 4): draw that measure as a pickup
+  if(b.measures>1){const pk=shift(r.a)>0?ml-shift(r.a):r.aOff>0.01&&r.aOff<ml?ml-r.aOff:0;
+    if(pk>0&&pk<ml)b.pickup=Math.round(pk/3)*3;}
   const keep=(m,o)=>m>=r.a&&m<=r.b&&!(m===r.a&&o<r.aOff-0.01)&&!(m===r.b&&o>=r.bOff-0.01);
   const avg=l=>{let s=0,n=0;l.notes.forEach(x=>x[3].forEach(p=>{s+=p[0];n++;}));return n?s/n:0;};
   const lines=sc.lines.filter(l=>l.notes.some(x=>keep(x[0],x[1]))).map(l=>({l,h:avg(l),mono:l.notes.every(x=>x[3].length===1)}));
@@ -3490,6 +3527,33 @@ function choraleScore(c){
 }
 /* the excerpt library (excerpts.json, next to this page): short passages with an expert Roman numeral analysis,
    tagged by topic. From the When in Rome corpus (Gotham et al.); every numeral was checked against the notes by this board. */
+/* saved (starred) and recent imports, kept in this browser only: 'x:<excerpt id>' or 's:<score id>' */
+const MINE={get(k){try{const a=JSON.parse(localStorage.getItem('nb.'+k)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[];}catch(e){return[];}},
+  set(k,v){try{localStorage.setItem('nb.'+k,JSON.stringify(v));}catch(e){}}};
+const isSaved=id=>MINE.get('saved').includes(id);
+function toggleSaved(id){const a=MINE.get('saved'),i=a.indexOf(id);if(i<0)a.unshift(id);else a.splice(i,1);MINE.set('saved',a.slice(0,300));return i<0;}
+function rememberUse(id){const a=MINE.get('recent').filter(x=>x!==id);a.unshift(id);MINE.set('recent',a.slice(0,25));}
+function starButton(id){
+  const b=document.createElement('button');b.type='button';b.className='ghost';b.style.cssText='margin-left:8px;padding:2px 10px;font-size:.8rem;vertical-align:middle';
+  const paint=()=>{const on=isSaved(id);b.textContent=on?'★ Saved':'☆ Save';b.setAttribute('aria-pressed',String(on));};
+  b.addEventListener('click',ev=>{ev.stopPropagation();toggleSaved(id);paint();});paint();return b;
+}
+/* "Show the analysis": the expert numerals of an imported excerpt, kept with the board (b.analysis), put on or taken off */
+function paintAnalysisBtn(){
+  const btn=$('btnAnalysis');if(!btn)return;const b=B.board;
+  btn.hidden=!(b&&b.analysis&&b.analysis.length&&A.role!=='student'&&!b.mine);
+  if(!btn.hidden)btn.textContent=b.labels.some(l=>l.an)?'Hide the analysis':'Show the analysis';
+}
+function toggleAnalysis(){
+  const b=B.board;if(!b.analysis)return;snapshot();
+  if(b.labels.some(l=>l.an)){b.labels=b.labels.filter(l=>!l.an);}
+  else{const g=B.g;
+    b.analysis.forEach(([s,t])=>{const p=slotXY(g,s);let y=labelLineY(p.row);const x=+(p.x-7).toFixed(1);
+      if(b.twoLines||b.labels.some(l=>Math.abs(l.x-x)<6&&Math.abs(l.y-y)<12))y=+Math.min(p.row*g.rowH+g.rowH-4,y+30).toFixed(1);
+      b.labels.push({x,y,t,an:1,g:1});});}
+  redraw();changed();
+  flash(b.labels.some(l=>l.an)?'The analysis is on the board. If students can see this board, they see it too.':'The analysis is off the board.');
+}
 let EXCERPTS=null;
 async function loadExcerpts(){
   if(EXCERPTS)return EXCERPTS;
@@ -3622,11 +3686,13 @@ function openImport(){
     cr.textContent='Scores: Craig Sapp’s editions (Joplin, Mozart, Haydn, Beethoven, Chopin) and DCML (Grieg, Schumann Kinderszenen, Debussy, Corelli, Tchaikovsky), CC BY-NC-SA 4.0; Mutopia Project (Satie, Schumann Op. 68), public domain.';
     pane.append(bar,list,cr);list.textContent='Loading the score list…';
     let idx;try{idx=await loadScoreIndex();}catch(e){list.textContent=e.message;return;}
+    coll.add(new Option('★ Saved & recent','__mine'));
     [...new Set(idx.map(x=>x.coll))].forEach(c=>coll.add(new Option(c,c)));
     const draw=()=>{
       const s=q.value.trim().toLowerCase().replace(/[.,]/g,'');list.innerHTML='';
-      const hits=idx.filter(x=>(!coll.value||x.coll===coll.value)&&(!s||(x.c+' '+x.t+' '+x.coll).toLowerCase().replace(/[.,]/g,'').includes(s)));
-      if(!hits.length){list.textContent='Nothing matches that.';return;}
+      const mine=coll.value==='__mine'?[...MINE.get('saved'),...MINE.get('recent')]:null;
+      const hits=(mine?[...new Set(mine)].filter(id=>id.startsWith('s:')).map(id=>idx.find(x=>'s:'+x.id===id)).filter(Boolean):idx).filter(x=>(mine||!coll.value||x.coll===coll.value)&&(!s||(x.c+' '+x.t+' '+x.coll).toLowerCase().replace(/[.,]/g,'').includes(s)));
+      if(!hits.length){list.textContent=mine?'Nothing yet. Tap ☆ Save on a piece to keep it here; pieces you put on the board show up here too.':'Nothing matches that.';return;}
       hits.slice(0,200).forEach(x=>{const row=document.createElement('button');row.type='button';row.className='improw';
         row.innerHTML='<b></b><span></span>';row.firstChild.textContent=x.t;
         row.lastChild.textContent=`${x.c} · ${KEY_NAME(x.k,x.mo)} · ${x.mt} · ${x.n} mm.`+(METERS[x.mt]?'':' · this meter can’t go on the board');
@@ -3638,7 +3704,7 @@ function openImport(){
     q.addEventListener('input',draw);coll.addEventListener('change',draw);draw();q.focus();
   }
   async function topicTab(){
-    const TOPICS=['Authentic cadence','Half cadence','Plagal cadence','Deceptive motion','Cadential 6/4','Passing & pedal 6/4',
+    const TOPICS=['Figured bass','Authentic cadence','Half cadence','Plagal cadence','Deceptive motion','Cadential 6/4','Passing & pedal 6/4',
       'Predominant to dominant','Seventh-chord inversions','Leading-tone chords','Secondary dominants & leading-tone chords',
       'Descending-fifths sequence','Borrowed chords (mixture)','Neapolitan','Augmented sixths'];
     const SHORT={'Secondary dominants & leading-tone chords':'Secondary dominants','Borrowed chords (mixture)':'Mixture','Descending-fifths sequence':'Fifths sequence'};
@@ -3656,7 +3722,8 @@ function openImport(){
     let all;try{all=await loadExcerpts();}catch(e){list.textContent=e.message;return;}
     const chip=(label,val)=>{const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=label;
       c.addEventListener('click',()=>{st.topic=st.topic===val?'':val;draw();});c.dataset.v=val;chips.appendChild(c);};
-    if(all.some(e=>e.ap))chip('★ AP picks','__ap');
+    if(all.some(e=>e.ap))chip('AP picks','__ap');
+    chip('★ Saved & recent','__mine');
     TOPICS.forEach(t=>{if(all.some(e=>e.tags.includes(t)))chip(SHORT[t]||t,t);});
     const MAIN=['Bach chorales','Piano sonatas','Piano pieces','String quartets','Trio sonatas','Art songs','Textbook examples'];
     const norm=s=>String(s).toLowerCase().replace(/[°º]/g,'o').replace(/ø/g,'%').replace(/\s+/g,'');
@@ -3668,6 +3735,15 @@ function openImport(){
         r.lastChild.textContent=(extra?extra+' · ':'')+`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.lab.map(l=>prettyRN(l[1])).join(' ')}`;
         r.addEventListener('click',()=>{[...list.querySelectorAll('.improw')].forEach(x=>x.classList.remove('on'));r.classList.add('on');showExcerpt(e,pre);});
         list.appendChild(r);};
+      if(st.topic==='__mine'){
+        const byId=new Map(all.map(e=>['x:'+e.id,e])),sv=MINE.get('saved').filter(id=>byId.has(id)),rc=MINE.get('recent').filter(id=>byId.has(id)&&!sv.includes(id));
+        const head=t=>{const h=document.createElement('div');h.className='status aphead';h.style.cssText='padding:10px 12px 2px;font-weight:700;color:var(--ink)';h.textContent=t;list.appendChild(h);};
+        if(sv.length){head('Saved');sv.forEach(id=>row(byId.get(id)));}
+        if(rc.length){head('Recently used');rc.forEach(id=>row(byId.get(id)));}
+        count.textContent=sv.length||rc.length?'Saved and recent excerpts are kept in this browser.':'';
+        if(!sv.length&&!rc.length)list.textContent='Nothing yet. Tap ☆ Save on an excerpt to keep it here; the ones you put on the board show up here too.';
+        return;
+      }
       if(st.topic==='__ap'){
         const groups={};all.forEach(e=>(e.ap||[]).forEach(([i,name,task])=>{(groups[i]=groups[i]||{name,items:[]}).items.push([e,task]);}));
         let n=0;Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(i=>{const G=groups[i];
@@ -3696,9 +3772,13 @@ function openImport(){
     info.textContent=`mm. ${e.m[0]}–${e.m[1]} · ${exKey(e)} · ${e.meter} · ${e.tags.filter(t=>!/ key$/.test(t)).join(' · ')}`;
     const rn=document.createElement('div');rn.style.cssText="margin-top:8px;font-family:'Times New Roman',Times,serif;font-size:1.05rem;font-weight:600";
     rn.textContent=e.lab.map(l=>prettyRN(l[1])).join('  ');
+    const star=starButton('x:'+e.id);h.appendChild(star);
     detail.append(h,info,rn);
+    if(e.fb){const fb=document.createElement('div');fb.className='status';fb.style.marginTop='4px';
+      fb.textContent='Figured bass: '+e.fb.map(x=>x[1]?x[1].replace(/#/g,'♯').replace(/b/g,'♭').replace(/n/g,'♮'):'–').join('  ');detail.appendChild(fb);}
     const f=document.createElement('div');f.className='rubform impform';f.style.marginTop='10px';
     const sel=document.createElement('select');
+    if(e.fb)[['FB','Bass and figures: students realize in four parts and write the numerals'],['FBS','Soprano, bass and figures: students add alto and tenor']].forEach(([v,t])=>sel.add(new Option(t,v)));
     (e.four?[['label','All four voices: students write the Roman numerals'],['B','Bass and numerals: students write the upper voices'],['SB','Soprano, bass and numerals: students add alto and tenor'],['show','All four voices with the numerals: for looking at together']]
       :[['label','The music: students write the Roman numerals'],['show','The music with the numerals: for looking at together']]).forEach(([v,t])=>sel.add(new Option(t,v)));
     if(pre&&[...sel.options].some(o=>o.value===pre))sel.value=pre;
@@ -3707,21 +3787,29 @@ function openImport(){
     const say=()=>{note.textContent={label:"Students' numerals are checked against the notes, so any correct reading counts. The analysis above is for you; students don't see it.",
       B:'The numerals are shown and locked. Students write soprano, alto and tenor, and their chords are checked against the numerals.',
       SB:'The numerals are shown and locked. Students fill in alto and tenor, and their chords are checked against the numerals.',
-      show:'Students see the music and the analysis. Nothing to write; good for discussion or a warm-up.'}[sel.value]+
+      show:'Students see the music and the analysis. Nothing to write; good for discussion or a warm-up.',
+      FB:"The figures are shown and locked; an unfigured bass note is a root-position triad. Students write soprano, alto and tenor, and their chords are checked against the figures. Their Roman numerals go on a second line and are checked against their own notes.",
+      FBS:'The figures and Bach’s soprano are shown and locked. Students fill in alto and tenor, checked against the figures.'}[sel.value]+
+      (sel.value!=='show'?' After they answer, “Show the analysis” puts the expert numerals on the board.':'')+
       (e.four?'':' Parts are combined onto two staves.');};
     sel.addEventListener('change',say);say();detail.appendChild(note);
     const go=document.createElement('button');go.type='button';go.className='btn btn-go';go.textContent='Put it on the board';go.style.marginTop='10px';
     detail.appendChild(go);
     go.addEventListener('click',()=>{
       const v=sel.value,b=parseBoard(Object.assign({ink:[],labels:[]},JSON.parse(JSON.stringify(e.board))));b.lock=true;
-      if(v==='B'||v==='SB')['S','A','T'].forEach(k=>{if(!(v==='SB'&&k==='S'))b.notes[k]={};});
+      if(v==='FB'||v==='FBS')b.twoLines=true;
+      if(['B','SB','FB','FBS'].includes(v))['S','A','T'].forEach(k=>{if(!((v==='SB'||v==='FBS')&&k==='S'))b.notes[k]={};});
+      if(v!=='show')b.analysis=e.lab;                          // kept for "Show the analysis"; students' copies leave it out
       if(A.viewing)backToMine();snapshot();setBoard(b,true);
-      if(v!=='label'){const g=geometry(b);
-        b.labels=e.lab.map(([s,t])=>{const p=slotXY(g,s);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};});redraw();}
-      const task={label:'Write a Roman numeral under each chord.',B:'Realize the Roman numerals: write the soprano, alto and tenor above the bass.',SB:'Realize the Roman numerals: add the alto and tenor.',show:''}[v];
+      const g=geometry(b),at=(s,t)=>{const p=slotXY(g,s);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};};
+      if(v==='FB'||v==='FBS'){b.labels=e.fb.filter(x=>x[1]).map(([s,t])=>at(s,t));redraw();}
+      else if(v!=='label'){b.labels=e.lab.map(([s,t])=>at(s,t));redraw();}
+      const task={label:'Write a Roman numeral under each chord.',B:'Realize the Roman numerals: write the soprano, alto and tenor above the bass.',SB:'Realize the Roman numerals: add the alto and tenor.',show:'',
+        FB:'Realize the figured bass in four parts, then write a Roman numeral under each chord.',FBS:'Realize the figured bass: add the alto and tenor.'}[v];
+      rememberUse('x:'+e.id);
       $('promptIn').value=(`${e.comp==='Bach'?'Bach':e.comp}, ${e.title}, mm. ${e.m[0]}–${e.m[1]}. `+task).slice(0,300);
       teacherChanged();closeModal();
-      flash('Imported. Notes'+(v==='label'?'':' and numerals')+' are locked for students. Press Send to class when you are ready.');
+      flash('Imported. Notes'+(v==='label'?'':v.startsWith('FB')?' and figures':' and numerals')+' are locked for students. Press Send to class when you are ready.');
     });
   }
 
@@ -3761,6 +3849,7 @@ function openImport(){
     const h=document.createElement('h3');h.style.cssText='margin:16px 0 4px;font-size:1rem';h.textContent=sc.title;
     const info=document.createElement('div');info.className='status';
     info.textContent=`${KEY_NAME(sc.fifths,sc.mode)} · ${sc.meter} · ${sc.measures.length} measures`+(sc.measures[0]&&sc.measures[0].pickup?' (starts with a pickup)':'');
+    if(sc.lib)h.appendChild(starButton('s:'+sc.lib.id));
     detail.append(h,info);
     const meter=sc.meter;
     if(!METERS[meter]){const w=document.createElement('p');w.textContent=`The board can't show ${sc.meter} time yet, so this one can't be imported.`;detail.appendChild(w);return;}
@@ -3808,7 +3897,7 @@ function openImport(){
     if(sc.warn&&sc.warn.length){const w=document.createElement('p');w.className='status';w.textContent=sc.warn.join(' ');detail.appendChild(w);}
     go.addEventListener('click',()=>{
       let res;try{res=scoreToBoard(sc,rng,showSel.value);}catch(e){flash(e.message,true);return;}
-      if(A.viewing)backToMine();snapshot();setBoard(res.board,true);
+      if(A.viewing)backToMine();snapshot();setBoard(res.board,true);if(sc.lib)rememberUse('s:'+sc.lib.id);
       if(res.harm.length&&harmSel.value==='show'){const g=geometry(res.board);
         res.board.labels=res.harm.map(([sl,t])=>{const p=slotXY(g,sl);return{x:+(p.x-7).toFixed(1),y:labelLineY(p.row),t};});redraw();}
       const mm=`mm. ${sc.measures[rng.a].num}–${sc.measures[rng.b].num}`;
@@ -3834,7 +3923,7 @@ function openJoin(){
 /* A student's copy of the teacher's board. Locked: everything on it is marked as given.
    Dictation: the teacher's notes are left out (the student hears them with "Hear it"). */
 function studentCopy(json){
-  const b=json?parseBoard(json):emptyBoard();b.mine=true;
+  const b=json?parseBoard(json):emptyBoard();b.mine=true;delete b.analysis;
   if(b.hideNotes)b.notes=emptyNotes();
   if(b.lock){
     LAYER_KEYS.forEach(k=>Object.keys(b.notes[k]).forEach(sl=>{const ch=b.notes[k][sl];if(ch.rest)ch.g=1;(ch.ps||[]).forEach(p=>{p[2]=1;});}));
@@ -4006,6 +4095,14 @@ function setMeasures(n){n=Math.max(1,Math.min(8,n));if(n===B.board.measures)retu
 /* notes past the last measure (left over after taking measures away) are dropped, so nothing hidden is graded */
 function pruneBoard(b){const end=b.measures*(METERS[b.meter]||48);LAYER_KEYS.forEach(lk=>Object.keys(b.notes[lk]).forEach(sl=>{if(+sl>=end)delete b.notes[lk][sl];}));return b;}
 $('meterChk').addEventListener('change',e=>{snapshot();B.board.showMeter=e.target.checked;redraw();changed();});
+$('pickupSel').addEventListener('change',e=>{
+  snapshot();const b=B.board,bar=METERS[b.meter],pk=+e.target.value;
+  b.pickup=pk;let gone=0;
+  if(pk){if(b.measures<2)b.measures=2;
+    LAYER_KEYS.forEach(lk=>Object.keys(b.notes[lk]).forEach(sl=>{if(+sl<bar-pk){delete b.notes[lk][sl];gone++;}}));}
+  redraw();changed();
+  flash(pk?'The first measure is now a pickup'+(gone?'; notes that were before it were removed (Undo brings them back).':'.'):'No pickup: the first measure is a full measure again.');
+});
 $('numbersChk').addEventListener('change',e=>{snapshot();B.board.numbers=e.target.checked;redraw();changed();});
 $('lockChk').addEventListener('change',e=>{B.board.lock=e.target.checked;changed();});
 $('hideChk').addEventListener('change',e=>{B.board.hideNotes=e.target.checked;changed();if(e.target.checked)flash('Dictation is on. After you send, students hear these notes with “Hear it” but do not see them.');});
@@ -4042,7 +4139,8 @@ function updatePills(){
   const setR=(name,v)=>document.querySelectorAll(`input[name=${name}]`).forEach(r=>{r.checked=r.value===v;});
   const st={grand:'Grand staff',treble:'Treble',bass:'Bass',alto:'Alto clef',tenor:'Tenor clef'}[b.staves]||'';
   const k=(KEYS.find(x=>x.vex===b.key)||{}).label||'';
-  pv('pillBoard',`${st} · ${k.replace(/ major/,'').replace(/ minor/,'m')} · ${b.meter} · ${b.measures} mm`);
+  pv('pillBoard',`${st} · ${k.replace(/ major/,'').replace(/ minor/,'m')} · ${b.meter} · ${b.measures} mm`+(pickupOf(b)?' · pickup':''));
+  paintPickupSel();
   const notes=b.hideNotes?'dict':b.lock?'lock':'edit';setR('pnotes',notes);
   pv('pillNotes',{edit:'Editable',lock:'Locked',dict:'Dictation'}[notes]);
   const fl=f.practice?'work':f.showFlags?'ret':'off';setR('pflags',fl);
@@ -4080,7 +4178,7 @@ document.querySelectorAll('input[name=pmode]').forEach(r=>r.addEventListener('ch
 }));
 $('settingsRow').addEventListener('change',()=>setTimeout(updatePills,0));
 $('btnOptions').addEventListener('click',()=>{const open=$('optRows').classList.toggle('shut');$('btnOptions').setAttribute('aria-expanded',!open);});
-$('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
+$('btnAnalysis').addEventListener('click',toggleAnalysis);$('btnLibrary').addEventListener('click',openLibrary);$('btnRescore').addEventListener('click',openRescore);$('btnImport').addEventListener('click',()=>{if(A.viewing)backToMine();openImport();});
 $('allowSaveChk').addEventListener('change',e=>pushFlags({save:e.target.checked}));
 $('apChk').checked=AP.on;
 $('apChk').addEventListener('change',e=>{                             // the part-writing check, on or off
