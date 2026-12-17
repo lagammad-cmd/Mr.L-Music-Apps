@@ -265,7 +265,7 @@ body.lti .no-lti{display:none!important}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 17 · NCT tool</span></div>
+  <div class="brand"><i aria-hidden="true"></i>Notation Board <span class="ver" title="Which version of the page is running">Dec 17 · NCT tool 2</span></div>
   <div class="spacer"></div>
   <span class="chip timer hide no-lti" id="timerChip" role="timer"></span>
   <button type="button" class="chip spot hide no-lti" id="spotChip" title="Stop showing this answer to the class">Showing to class · Stop</button>
@@ -2567,7 +2567,7 @@ function paintDock(){
   $('btnTie').classList.toggle('on',m==='tie');
   $('btnSelect').classList.toggle('on',m==='select');
   $('btnText').classList.toggle('on',m==='text');
-  show('btnNct',!!(b&&b.nctTask));$('btnNct').classList.toggle('on',m==='nct');
+  show('btnNct',nctAsked());$('btnNct').classList.toggle('on',m==='nct');
   show('selGrp',m==='select');
   if(B.host)B.host.classList.toggle('selecting',m==='select');
   document.querySelectorAll('#accGrp .tool').forEach(x=>x.classList.toggle('on',noteish&&x.dataset.acc===acc&&acc!==''));
@@ -3497,6 +3497,14 @@ function flagItem(text,notes,sev,key){
 }
 /* the flags a student may see: only once the work has come back (feedback or a grade), and only when the teacher allows it */
 /* the question on screen (Schoology assessments), for its settings and given labels */
+/* does this task ask for non-chord tones? A student's own board may have been started before the teacher
+   turned it on, so for students the teacher's question decides */
+function nctAsked(){
+  const b=B.board;if(b&&b.nctTask)return true;
+  if(A.role!=='teacher'){const has=x=>!!x&&(typeof x==='string'?/"nctTask":true/.test(x):!!x.nctTask);
+    const cq=curQ();if(cq&&has(cq.board))return true;if(has(A.teacherBoard))return true;}
+  return false;
+}
 function curQ(){if(!A.lti)return null;const set=A.role==='teacher'?QS.set:S.set;return set?set.qs[QS.cur]||null:null;}
 function studentSeesFlags(){
   if(!A.lti||A.role!=='student'||A.view==='spot')return false;
